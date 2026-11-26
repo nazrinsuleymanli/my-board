@@ -11,3 +11,6 @@ __pycache__/
 # personal study vlogs: keep them local only (upload via Settings or drop them in this folder)
 backend/app/seed_media/videos/*
 !backend/app/seed_media/videos/.gitkeep
+
+# local data backups (personal data, never commit)
+backup*/

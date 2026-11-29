@@ -17,6 +17,7 @@ const empty: RoutineIn = {
   link: null,
   location: null,
   remind_minutes: null,
+  add_to_board: true,
 };
 
 function daysText(days: number[]) {
@@ -73,6 +74,7 @@ export function RoutinesPanel() {
                   {r.end_date ? ` · until ${r.end_date}` : ""}
                   {r.link ? ` · ${joinText(r.link).replace("Join ", "")}` : ""}
                   {r.location ? ` · 📍 ${r.location}` : ""}
+                  {r.add_to_board ? "" : " · calendar only"}
                 </span>
               </span>
               {(() => {
@@ -192,6 +194,13 @@ function RoutineForm({ initial, onSave, onCancel }: { initial: RoutineIn; onSave
           </select>
         </label>
       </div>
+      <label className="toggle on-board">
+        <input type="checkbox" checked={r.add_to_board} onChange={(e) => set({ add_to_board: e.target.checked })} aria-label="Add to my board as a task" />
+        <span>
+          Add to my board as a task
+          <small> — on each matching day; its length counts as work when done. It always shows in the calendar.</small>
+        </span>
+      </label>
       {badLink && <p className="error">The link must start with http:// or https://</p>}
       <div className="row">
         <button className="primary" type="submit" disabled={!r.title.trim() || !r.weekdays.length || badLink}>

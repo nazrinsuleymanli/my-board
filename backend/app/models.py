@@ -76,6 +76,25 @@ class Routine(Base):
     remind_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     start_date: Mapped[date] = mapped_column(Date)  # never stamps days before it was made
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    add_to_board: Mapped[bool] = mapped_column(Boolean, default=True)  # stamp a task on each matching day's board
+
+
+class Event(Base):
+    """A calendar event (the agenda). Optionally linked to a task on that day's board (card_id);
+    the event is the source and the task follows it. Board cards never become events."""
+    __tablename__ = "events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    title: Mapped[str] = mapped_column(String(500))
+    time: Mapped[str | None] = mapped_column(String(5), nullable=True)  # "HH:MM"; None = anytime that day
+    duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="SET NULL"), nullable=True)
+    link: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    remind_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)  # NULL = default, 0 = off
+    reminded_for: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class RoutineDay(Base):

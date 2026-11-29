@@ -9,11 +9,11 @@ from urllib.parse import quote, urlparse
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import exists, select
 
 from . import push
 from .db import SessionLocal
-from .models import Board, BoardList, Card
+from .models import Board, BoardList, Card, Event
 
 DEFAULT_REMIND = 10
 LATE_LIMIT = timedelta(minutes=5)  # server was down: still remind until 5 min after the start, never later
@@ -56,13 +56,13 @@ def service_name(link: str) -> str | None:
     return None
 
 
-def payload(c: Card, minutes: int) -> dict:
+def payload(c, minutes: int, tag: str | None = None) -> dict:
     where = f"Join {service_name(c.link) or 'link'}" if c.link else f"📍 {c.location}" if c.location else ""
     return {
         "title": f"{c.title} in {minutes} min",
         "body": " · ".join(x for x in (c.time, where) if x),
         "url": c.link or (maps_url(c.location) if c.location else "/"),
-        "tag": f"remind-{c.id}",
+        "tag": tag or f"remind-{c.id}",
         "ttl": 15 * 60,
     }
 
@@ -81,9 +81,16 @@ def tick(now_utc: datetime | None = None) -> list[int]:
             select(Card, Board.day)
             .join(BoardList, Card.list_id == BoardList.id)
             .join(Board, BoardList.board_id == Board.id)
-            .where(Board.kind == "daily", Board.day.in_(days), BoardList.is_done.is_(False), Card.time.is_not(None))
+            .where(Board.kind == "daily", Board.day.in_(days), BoardList.is_done.is_(False), Card.time.is_not(None),
+                   ~exists().where(Event.card_id == Card.id))  # a task linked to an event: the event reminds
         ).tuples()
-        for card, day in rows:
+        due = [(card, day, None) for card, day in rows]
+        for e in db.scalars(select(Event).where(Event.day.in_(days), Event.time.is_not(None))):
+            c = db.get(Card, e.card_id) if e.card_id else None
+            if c and c.board_list.is_done:
+                continue  # already done on the board: no need to remind
+            due.append((e, e.day, f"event-{e.id}"))
+        for card, day, tag in due:
             minutes = effective_remind(card)
             if not minutes:
                 continue
@@ -93,7 +100,7 @@ def tick(now_utc: datetime | None = None) -> list[int]:
                 continue
             card.reminded_for = key  # mark first: never the same reminder twice
             db.commit()
-            push.send_all(db, payload(card, minutes))
+            push.send_all(db, payload(card, minutes, tag))
             sent.append(card.id)
     return sent
 

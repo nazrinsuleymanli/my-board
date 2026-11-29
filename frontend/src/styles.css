@@ -3117,3 +3117,37 @@ a.chip {
 .wk-block.short .wb-title {
   min-width: 0;
 }
+
+/* ---------- calendar events (#39) ---------- */
+.event-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.event-form .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.event-form .ef-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.toggle.on-board {
+  margin: 4px 0;
+}
+.toggle.on-board small {
+  color: var(--meta);
+  font-size: 12px;
+}
+.ef-delete {
+  margin-left: auto;
+}
+.dp-items li[role="button"] {
+  cursor: pointer;
+}
+.dp-items li[role="button"]:hover {
+  outline: 1px solid var(--border);
+}

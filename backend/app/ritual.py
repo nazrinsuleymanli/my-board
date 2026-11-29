@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from .boards import get_or_create_daily
 from .db import get_db
+from .labels import label_for_color
 from .models import Affirmation, AppSetting, Board, BoardList, Card, Reflection
 
 router = APIRouter(prefix="/api")
@@ -202,7 +203,7 @@ def put_reflection(day: date, body: ReflectionIn, db: Session = Depends(get_db))
         first = next(l for l in tb.lists if not l.is_done)
         for c in first.cards:
             c.position += 1
-        card = Card(title=task, position=0, label="amber", list_id=first.id)
+        card = Card(title=task, position=0, label_id=label_for_color(db, "amber", create=False), list_id=first.id)
         db.add(card)
         db.flush()
         r.tomorrow_card_id = card.id

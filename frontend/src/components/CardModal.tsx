@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { addDays, api, Attachment, Card, todayIso } from "../api";
-import { LABEL_COLORS } from "./CardFace";
+import { Link } from "react-router-dom";
+import { FocusChooser } from "./FocusTimer";
+import { LabelPicker, useLabels } from "./Labels";
 import { Modal } from "./Modal";
 
 const fmtSize = (n: number) =>
@@ -12,6 +14,7 @@ export function CardModal({ card, onClose, onChanged }: { card: Card; onClose: (
   const [error, setError] = useState("");
   const [dragOver, setDragOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const { labels } = useLabels();
 
   useEffect(() => setC(card), [card]);
 
@@ -79,19 +82,27 @@ export function CardModal({ card, onClose, onChanged }: { card: Card; onClose: (
             <input type="time" value={c.time ?? ""} onChange={(e) => save({ time: e.target.value || null })} />
           </label>
           <div>
-            <span className="field-label">Label</span>
-            <div className="swatches">
-              {Object.entries(LABEL_COLORS).map(([k, v]) => (
-                <button
-                  key={k}
-                  aria-label={`Label ${k}`}
-                  className={`swatch ${c.label === k ? "on" : ""}`}
-                  style={{ background: v }}
-                  onClick={() => save({ label: c.label === k ? null : k })}
-                />
-              ))}
-            </div>
+            <span className="field-label">
+              Label{" "}
+              <Link to="/settings#labels" className="manage-link" onClick={onClose}>
+                edit labels
+              </Link>
+            </span>
+            <LabelPicker
+              labels={labels}
+              value={c.label_id}
+              onChange={(id) => {
+                const l = labels.find((x) => x.id === id);
+                setC((x) => ({ ...x, label: l?.color ?? null, label_name: l?.name ?? null }));
+                save({ label_id: id });
+              }}
+            />
           </div>
+        </div>
+
+        <div className="block">
+          <span>Focus</span>
+          <FocusChooser card={c} onStarted={onClose} />
         </div>
 
         <label className="block">

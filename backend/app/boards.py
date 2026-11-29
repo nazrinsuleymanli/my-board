@@ -12,14 +12,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import UPLOAD_DIR, get_db
+from .labels import check_label_id, label_for_color
 from .models import Attachment, Board, BoardList, Card
 from .video import make_poster, normalize_video
 
 router = APIRouter(prefix="/api")
 
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "200"))
-DEFAULT_LISTS = [("To Do", False), ("In Progress", False), ("Done", True)]
-LABELS = {"rose", "moss", "teal", "amber", "lilac", "sky", None}
+DEFAULT_LISTS = [("To Do", False), ("In Progress", False), ("Done", True)]  # custom boards
+DAILY_LISTS = [("To Do", False), ("Done", True)]  # day boards: a simple checklist, no "In Progress"
 
 
 # ---------- serialization ----------
@@ -42,7 +43,9 @@ def card_out(c: Card) -> dict:
         "title": c.title,
         "description": c.description,
         "time": c.time,
-        "label": c.label,
+        "label": c.label_ref.color if c.label_ref else None,  # color, kept for older clients
+        "label_id": c.label_id,
+        "label_name": c.label_ref.name if c.label_ref else None,
         "position": c.position,
         "carried_from": c.carried_from.isoformat() if c.carried_from else None,
         "attachments": [attachment_out(a) for a in c.attachments],
@@ -79,7 +82,7 @@ def _get(db: Session, model, id_: int):
 
 def _new_board(db: Session, title: str, kind: str, day: date | None = None) -> Board:
     b = Board(title=title, kind=kind, day=day)
-    for i, (t, done) in enumerate(DEFAULT_LISTS):
+    for i, (t, done) in enumerate(DAILY_LISTS if kind == "daily" else DEFAULT_LISTS):
         b.lists.append(BoardList(title=t, position=i, is_done=done))
     db.add(b)
     db.flush()
@@ -133,14 +136,16 @@ class CardIn(BaseModel):
     title: str = Field(min_length=1, max_length=500)
     description: str = ""
     time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
-    label: str | None = None
+    label_id: int | None = None
+    label: str | None = None  # legacy: a color key; mapped to a label
 
 
 class CardPatch(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=500)
     description: str | None = None
     time: str | None = Field(None, pattern=r"^(\d{2}:\d{2})?$")
-    label: str | None = None
+    label_id: int | None = None
+    label: str | None = None  # legacy: a color key; mapped to a label
 
 
 class LayoutList(BaseModel):
@@ -260,10 +265,9 @@ def delete_list(list_id: int, db: Session = Depends(get_db)):
 @router.post("/lists/{list_id}/cards", status_code=201)
 def add_card(list_id: int, body: CardIn, db: Session = Depends(get_db)):
     l = _get(db, BoardList, list_id)
-    if body.label not in LABELS:
-        raise HTTPException(422, "Unknown label")
+    label_id = check_label_id(db, body.label_id) if body.label_id is not None else label_for_color(db, body.label)
     c = Card(title=body.title.strip(), description=body.description, time=body.time or None,
-             label=body.label, position=len(l.cards))
+             label_id=label_id, position=len(l.cards))
     l.cards.append(c)
     db.commit()
     db.refresh(c)
@@ -274,8 +278,11 @@ def add_card(list_id: int, body: CardIn, db: Session = Depends(get_db)):
 def patch_card(card_id: int, body: CardPatch, db: Session = Depends(get_db)):
     c = _get(db, Card, card_id)
     data = body.model_dump(exclude_unset=True)
-    if "label" in data and data["label"] not in LABELS:
-        raise HTTPException(422, "Unknown label")
+    if "label_id" in data:
+        data["label_id"] = check_label_id(db, data["label_id"])
+    elif "label" in data:
+        data["label_id"] = label_for_color(db, data["label"])
+    data.pop("label", None)
     for k, v in data.items():
         if k == "title":
             v = v.strip()

@@ -8,6 +8,8 @@ import { DayPage } from "./pages/DayPage";
 import { MorningPage } from "./pages/MorningPage";
 import { RitualPage, WinsPage } from "./pages/RitualPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { TimerPill } from "./components/FocusTimer";
+import { TimerProvider } from "./timer";
 import { applyTheme, seasonOf, Theme, THEMES, ThemeKey } from "./theme";
 
 type Ctx = {
@@ -87,6 +89,7 @@ export default function App() {
 
   return (
     <AppCtx.Provider value={ctx}>
+      <TimerProvider>
       <BrowserRouter>
         <div className="app">
           <nav className="nav">
@@ -147,7 +150,9 @@ export default function App() {
             }}
           />
         )}
+        <TimerPill />
       </BrowserRouter>
+      </TimerProvider>
     </AppCtx.Provider>
   );
 }

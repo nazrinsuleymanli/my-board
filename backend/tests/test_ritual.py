@@ -9,7 +9,7 @@ def add(client, list_id, title):
 def finish_day(client, day, done=2, open_=1):
     b = board(client, day)
     for i in range(done):
-        add(client, b["lists"][2]["id"], f"done {day} {i}")
+        add(client, b["lists"][-1]["id"], f"done {day} {i}")
     for i in range(open_):
         add(client, b["lists"][0]["id"], f"open {day} {i}")
 

@@ -1,4 +1,5 @@
 import { Card, parseIso } from "../api";
+import { LabelChip } from "./Labels";
 
 export const LABEL_COLORS: Record<string, string> = {
   rose: "#D3968C",
@@ -23,7 +24,7 @@ export function CardFace({ card, done }: { card: Card; done: boolean }) {
           {isVideo && <span className="play-badge">▶</span>}
         </div>
       )}
-      {card.label && <span className="label-bar" style={{ background: LABEL_COLORS[card.label] }} />}
+      {card.label && card.label_name && <LabelChip name={card.label_name} color={card.label} />}
       <div className="card-title">
         {done && <span className="check">✓</span>}
         {card.title}

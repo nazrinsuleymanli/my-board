@@ -27,7 +27,7 @@ test("📸 photo moment lands on today's board with the photo as cover", async (
   await page.getByRole("button", { name: "Add to board" }).click();
   const card = page.getByTestId("card-Reading at Café Podnebí");
   await expect(card).toBeVisible();
-  await expect(page.getByTestId("column-In Progress")).toContainText("Reading at Café Podnebí");
+  await expect(page.getByTestId("column-To Do")).toContainText("Reading at Café Podnebí");
   const img = card.locator(".card-cover img");
   await expect(img).toBeVisible();
   await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);

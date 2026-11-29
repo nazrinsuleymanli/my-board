@@ -4,6 +4,7 @@ import { useApp } from "../App";
 import { addDays, api, Board as BoardT, Card, parseIso, Special, Streak, todayIso } from "../api";
 import { Board } from "../components/Board";
 import { CardModal } from "../components/CardModal";
+import { DayFocusStrip } from "../components/DayFocus";
 import { LABEL_COLORS } from "../components/CardFace";
 import { MomentModal } from "../components/MomentModal";
 import { Particles, Scene } from "../components/Scenes";
@@ -128,6 +129,7 @@ export function DayPage() {
         </Link>
       )}
 
+      <DayFocusStrip day={day} />
       {error && <p className="error">Couldn’t load the board: {error}</p>}
       {board && <Board board={board} onBoardChange={setBoard} onOpenCard={setOpenCard} reload={load} />}
       {board && (

@@ -43,7 +43,9 @@ class Card(Base):
     title: Mapped[str] = mapped_column(String(500))
     description: Mapped[str] = mapped_column(Text, default="")
     time: Mapped[str | None] = mapped_column(String(5), nullable=True)  # "HH:MM"
-    label: Mapped[str | None] = mapped_column(String(20), nullable=True)  # color key
+    label: Mapped[str | None] = mapped_column(String(20), nullable=True)  # legacy color key, see labels.py
+    label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="SET NULL"), nullable=True)
+    label_ref: Mapped["Label | None"] = relationship()
     position: Mapped[int] = mapped_column(Integer, default=0)
     carried_from: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -51,6 +53,15 @@ class Card(Base):
     attachments: Mapped[list["Attachment"]] = relationship(
         back_populates="card", cascade="all, delete-orphan", order_by="Attachment.id"
     )
+
+
+class Label(Base):
+    """A named label, e.g. "Study" in teal."""
+    __tablename__ = "labels"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(30))
+    color: Mapped[str] = mapped_column(String(20))
+    position: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Attachment(Base):
@@ -81,6 +92,34 @@ class DayState(Base):
     mood: Mapped[str | None] = mapped_column(String(20), nullable=True)  # motivated|hardday|cozy|dreamy|None
     mood_asked: Mapped[bool] = mapped_column(Boolean, default=False)
     video_shown: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class DayFocus(Base):
+    """The intention for one day: a main goal (with a target in minutes) and "not today" reminders."""
+    __tablename__ = "day_focus"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    goal: Mapped[str] = mapped_column(String(200), default="")
+    goal_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)  # e.g. 240 = "4 hours of study"
+    avoid: Mapped[str] = mapped_column(Text, default="[]")  # JSON list, e.g. ["YouTube", "Instagram"]
+
+
+class FocusSession(Base):
+    """One focus (or break) session of the timer. ended_at is NULL while it runs."""
+    __tablename__ = "focus_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), default="focus")  # "focus" | "break"
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    card_title: Mapped[str] = mapped_column(String(500), default="")  # kept even if the card is deleted
+    label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="SET NULL"), nullable=True)
+    planned_seconds: Mapped[int] = mapped_column(Integer)
+    started_at: Mapped[datetime] = mapped_column(DateTime)  # UTC
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    paused_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    actual_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    completed: Mapped[bool] = mapped_column(Boolean, default=False)  # ran to the end (not stopped early)
+    notified: Mapped[bool] = mapped_column(Boolean, default=False)  # end notification sent
+    day: Mapped[date] = mapped_column(Date, index=True)  # local day it started
 
 
 class MonthSetting(Base):

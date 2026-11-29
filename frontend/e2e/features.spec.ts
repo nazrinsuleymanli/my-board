@@ -39,7 +39,7 @@ test("today: add card, open it, label + time + attach any file", async ({ page, 
   await page.keyboard.press("Escape");
   await page.getByTestId("card-Call dad").click();
   const dlg = page.getByRole("dialog", { name: "Card details" });
-  await dlg.getByLabel("Label rose").click();
+  await dlg.getByRole("button", { name: "Rose", exact: true }).click();
   await dlg.locator('input[type="time"]').fill("18:30");
   await dlg.getByTestId("file-input").setInputFiles([
     { name: "photo.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000" + "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082", "hex") },
@@ -51,6 +51,7 @@ test("today: add card, open it, label + time + attach any file", async ({ page, 
   const card = page.getByTestId("card-Call dad");
   await expect(card).toContainText("18:30");
   await expect(card).toContainText("📎 3");
+  await expect(card.locator(".label-chip")).toHaveText("Rose");
   await expect(card.locator(".card-cover")).toHaveCount(1);
 });
 
@@ -81,4 +82,51 @@ test("no broken images or console errors on any page", async ({ page, request })
     expect(broken, `broken images on ${path}`).toEqual([]);
   }
   expect(errors).toEqual([]);
+});
+
+test("labels: create one in settings, pick it when adding a card", async ({ page, request }) => {
+  await quietMorning(request);
+  await page.goto("/settings");
+  const panel = page.getByTestId("labels-panel");
+  await panel.getByLabel("New label name").fill("Study");
+  await panel.getByLabel("New label color teal").click();
+  await panel.getByRole("button", { name: "Add" }).click();
+  await expect(panel.getByLabel("Label name Study")).toBeVisible();
+  // rename a starter label
+  await panel.getByLabel("Label name Sky").fill("Work");
+  await panel.getByLabel("Label name Sky").press("Enter");
+  await expect(panel.getByLabel("Label name Work")).toBeVisible();
+
+  await page.goto("/");
+  const todo = page.getByTestId("column-To Do");
+  await todo.getByRole("button", { name: "+ Add a card" }).click();
+  await todo.locator("textarea").fill("Read chapter 3");
+  await todo.getByRole("button", { name: "Study" }).click();
+  await todo.getByRole("button", { name: "Add card" }).click();
+  await expect(page.getByTestId("card-Read chapter 3").locator(".label-chip")).toHaveText("Study");
+});
+
+test("day focus: set goal + not-today chips, copy them to the next day", async ({ page, request }) => {
+  await quietMorning(request);
+  const day = todayPrague();
+  await page.goto("/");
+  const strip = page.getByTestId("focus-strip");
+  await strip.getByRole("button", { name: "🎯 Set the focus of the day" }).click();
+  const ed = page.getByTestId("focus-editor");
+  await ed.getByLabel("Main goal").fill("Study");
+  await ed.getByLabel("Goal hours").fill("4");
+  await ed.getByLabel("Add not today").fill("YouTube");
+  await ed.getByLabel("Add not today").press("Enter");
+  await ed.getByLabel("Add not today").fill("Instagram");
+  await ed.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("focus-goal")).toHaveText("🎯 Study · goal 4h");
+  await expect(page.getByTestId("focus-avoid")).toContainText("YouTube");
+  await expect(page.getByTestId("focus-avoid")).toContainText("Instagram");
+
+  const [y, m, d] = day.split("-").map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  await page.goto(`/day/${next}`);
+  await page.getByRole("button", { name: /Same as before: Study · 4h/ }).click();
+  await expect(page.getByTestId("focus-goal")).toHaveText("🎯 Study · goal 4h");
+  expect((await (await request.get(`/api/days/${next}/focus`)).json()).avoid).toEqual(["YouTube", "Instagram"]);
 });

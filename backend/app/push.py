@@ -83,7 +83,7 @@ def webpush_send(sub: PushSub, payload: dict):
         data=json.dumps(payload),
         vapid_private_key=str(VAPID_FILE),
         vapid_claims={"sub": VAPID_SUB},
-        ttl=4 * 3600,
+        ttl=payload.get("ttl", 4 * 3600),  # timer messages are useless hours later
     )
 
 

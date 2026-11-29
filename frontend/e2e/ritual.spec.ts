@@ -40,7 +40,7 @@ test("🌙 evening ritual → dua, streak, tomorrow's task on top of tomorrow, �
 test("🌅 morning shows 'Halaldır sənə' with yesterday's real wins", async ({ page, request }) => {
   const y = addDays(todayPrague(), -1);
   const b = await (await request.get(`/api/days/${y}/board`)).json();
-  for (const t of ["Gym", "PA195 homework"]) await request.post(`/api/lists/${b.lists[2].id}/cards`, { data: { title: t } });
+  for (const t of ["Gym", "PA195 homework"]) await request.post(`/api/lists/${b.lists[b.lists.length - 1].id}/cards`, { data: { title: t } });
   await request.put(`/api/reflections/${y}`, { data: { gratitude: ["anam"], proud: "Kafka tapşırığını bitirdim", tomorrow_task: "" } });
   await page.goto("/morning");
   const h = page.getByTestId("halal");

@@ -29,6 +29,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, Board as BoardT, Card, List } from "../api";
 import { CardFace } from "./CardFace";
+import { CardFocusButton } from "./FocusTimer";
+import { LabelPicker, useLabels } from "./Labels";
 
 const colKey = (id: number) => `c${id}`;
 const cardKey = (id: number) => `k${id}`;
@@ -324,6 +326,7 @@ function SortableCard({ card, done, onOpen }: { card: Card; done: boolean; onOpe
       {...listeners}
     >
       <CardFace card={card} done={done} />
+      {!done && <CardFocusButton card={card} />}
     </div>
   );
 }
@@ -331,11 +334,12 @@ function SortableCard({ card, done, onOpen }: { card: Card; done: boolean; onOpe
 function AddCard({ listId, reload }: { listId: number; reload: () => void }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  const [labelId, setLabelId] = useState<number | null>(null);
   const submit = async () => {
     const t = text.trim();
     if (!t) return;
     setText("");
-    await api.addCard(listId, t);
+    await api.addCard(listId, t, { label_id: labelId });
     reload();
   };
   if (!open)
@@ -360,6 +364,7 @@ function AddCard({ listId, reload }: { listId: number; reload: () => void }) {
           if (e.key === "Escape") setOpen(false);
         }}
       />
+      <AddCardLabels value={labelId} onChange={setLabelId} />
       <div className="row">
         <button className="primary" onClick={submit}>
           Add card
@@ -370,6 +375,11 @@ function AddCard({ listId, reload }: { listId: number; reload: () => void }) {
       </div>
     </div>
   );
+}
+
+function AddCardLabels({ value, onChange }: { value: number | null; onChange: (id: number | null) => void }) {
+  const { labels } = useLabels();
+  return <LabelPicker labels={labels} value={value} onChange={onChange} />;
 }
 
 function AddColumn({ boardId, reload }: { boardId: number; reload: () => void }) {

@@ -103,6 +103,25 @@ class DayFocus(Base):
     avoid: Mapped[str] = mapped_column(Text, default="[]")  # JSON list, e.g. ["YouTube", "Instagram"]
 
 
+class FocusSession(Base):
+    """One focus (or break) session of the timer. ended_at is NULL while it runs."""
+    __tablename__ = "focus_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), default="focus")  # "focus" | "break"
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    card_title: Mapped[str] = mapped_column(String(500), default="")  # kept even if the card is deleted
+    label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="SET NULL"), nullable=True)
+    planned_seconds: Mapped[int] = mapped_column(Integer)
+    started_at: Mapped[datetime] = mapped_column(DateTime)  # UTC
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    paused_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    actual_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    completed: Mapped[bool] = mapped_column(Boolean, default=False)  # ran to the end (not stopped early)
+    notified: Mapped[bool] = mapped_column(Boolean, default=False)  # end notification sent
+    day: Mapped[date] = mapped_column(Date, index=True)  # local day it started
+
+
 class MonthSetting(Base):
     __tablename__ = "month_settings"
     month: Mapped[str] = mapped_column(String(7), primary_key=True)  # "YYYY-MM"

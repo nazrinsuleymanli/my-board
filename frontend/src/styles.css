@@ -2138,3 +2138,182 @@ a.chip {
 .avoid-row input {
   width: 150px;
 }
+
+/* ---------- focus timer ---------- */
+.card-focus {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--card) 70%, var(--accent));
+  color: var(--card-text);
+  opacity: 0;
+  transition: opacity 0.15s, transform 0.15s;
+  cursor: pointer;
+}
+.card:hover .card-focus,
+.card-focus:focus-visible,
+.card-focus.on {
+  opacity: 1;
+}
+.card-focus:hover {
+  transform: scale(1.1);
+}
+.card-focus.on {
+  background: transparent;
+  font-size: 16px;
+}
+@media (hover: none) {
+  .card-focus {
+    opacity: 0.85;
+  }
+}
+.focus-modal h2 {
+  font-family: var(--heading);
+  font-size: 26px;
+  font-weight: 600;
+  margin: 4px 0 18px;
+}
+.focus-chooser {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+.focus-chooser .primary.big {
+  padding: 12px 22px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.focus-chooser .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.custom-len {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.custom-len input {
+  width: 64px;
+  padding: 5px 9px;
+}
+.timer-pill {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 10px 8px 16px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--card-text);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  border: 2px solid var(--accent);
+}
+.timer-pill.break {
+  border-color: var(--meta);
+}
+.timer-pill.paused {
+  border-style: dashed;
+  opacity: 0.9;
+}
+.timer-pill.paused .tp-time {
+  opacity: 0.6;
+}
+.tp-icon {
+  font-size: 18px;
+}
+.tp-time {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tp-what {
+  font-size: 14px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.timer-pill.done .tp-what {
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .timer-pill {
+    left: 16px;
+    right: 16px;
+    transform: none;
+    justify-content: space-between;
+    bottom: calc(var(--nav-h) + 80px + env(safe-area-inset-bottom));
+  }
+  .tp-what {
+    flex: 1;
+    max-width: none;
+  }
+}
+.focus-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.focus-progress .bar {
+  width: 70px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(127, 127, 127, 0.25);
+  overflow: hidden;
+}
+.focus-progress .bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s;
+}
+.timer-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin: 6px 0 14px;
+}
+.timer-presets .ghost.on {
+  background: var(--accent);
+  color: #1b1712;
+  border-color: var(--accent);
+}
+.timer-presets label,
+.timer-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--meta);
+}
+.timer-presets input,
+.timer-fields input {
+  width: 90px;
+}
+.timer-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.card:has(.card-focus) .card-title {
+  padding-right: 24px; /* room for ▶ */
+}

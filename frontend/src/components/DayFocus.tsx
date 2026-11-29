@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { api, DayFocus, parseIso } from "../api";
+import { api, DayFocus, parseIso, todayIso } from "../api";
+import { useTimer } from "../timer";
+import { FocusProgress } from "./FocusTimer";
 
 export const fmtMinutes = (m: number) => {
   const h = Math.floor(m / 60);
@@ -13,6 +15,13 @@ const isEmpty = (f: { goal: string; goal_minutes: number | null; avoid: string[]
 export function DayFocusStrip({ day }: { day: string }) {
   const [focus, setFocus] = useState<DayFocus | null>(null);
   const [editing, setEditing] = useState(false);
+  const isToday = day === todayIso();
+  const timer = useTimer();
+  const startBtn = isToday && !timer.state?.active && (
+    <button className="ghost small" onClick={() => timer.start({})} data-testid="focus-start">
+      ▶ Focus
+    </button>
+  );
 
   useEffect(() => {
     setEditing(false);
@@ -47,6 +56,8 @@ export function DayFocusStrip({ day }: { day: string }) {
             {prev.goal_minutes ? ` · ${fmtMinutes(prev.goal_minutes)}` : ""}
           </button>
         )}
+        {isToday && <FocusProgress goalMinutes={null} />}
+        {startBtn}
       </div>
     );
 
@@ -68,6 +79,8 @@ export function DayFocusStrip({ day }: { day: string }) {
           ))}
         </span>
       )}
+      {isToday && <FocusProgress goalMinutes={focus.goal_minutes} />}
+      {startBtn}
       <button className="icon-btn" aria-label="Edit focus" onClick={() => setEditing(true)}>
         ✎
       </button>

@@ -29,6 +29,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, Board as BoardT, Card, List } from "../api";
 import { CardFace } from "./CardFace";
+import { CardFocusButton } from "./FocusTimer";
 import { LabelPicker, useLabels } from "./Labels";
 
 const colKey = (id: number) => `c${id}`;
@@ -325,6 +326,7 @@ function SortableCard({ card, done, onOpen }: { card: Card; done: boolean; onOpe
       {...listeners}
     >
       <CardFace card={card} done={done} />
+      {!done && <CardFocusButton card={card} />}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { addDays, api, Attachment, Card, todayIso } from "../api";
 import { Link } from "react-router-dom";
+import { FocusChooser } from "./FocusTimer";
 import { LabelPicker, useLabels } from "./Labels";
 import { Modal } from "./Modal";
 
@@ -97,6 +98,11 @@ export function CardModal({ card, onClose, onChanged }: { card: Card; onClose: (
               }}
             />
           </div>
+        </div>
+
+        <div className="block">
+          <span>Focus</span>
+          <FocusChooser card={c} onStarted={onClose} />
         </div>
 
         <label className="block">

@@ -103,6 +103,36 @@ const files = (list: File[] | FileList, field = "files") => {
 type FocusFields = { day: string; goal: string; goal_minutes: number | null; avoid: string[] };
 export type DayFocus = FocusFields & { previous: FocusFields | null };
 
+export type FocusSettings = {
+  focus_minutes: number;
+  short_break_minutes: number;
+  long_break_minutes: number;
+  long_break_every: number;
+  sounds: boolean;
+  notifications: boolean;
+};
+export type FocusSession = {
+  id: number;
+  kind: "focus" | "break";
+  card_id: number | null;
+  card_title: string;
+  label_id: number | null;
+  planned_seconds: number;
+  started_at: string;
+  paused: boolean;
+  remaining_seconds: number;
+  ends_at: string | null;
+  ended_at: string | null;
+  completed: boolean;
+  actual_seconds: number | null;
+};
+export type TimerState = {
+  active: FocusSession | null;
+  settings: FocusSettings;
+  today: { day: string; focus_seconds: number; sessions: number };
+  server_now: string;
+};
+
 export type Label = { id: number; name: string; color: string; position: number };
 
 export const api = {
@@ -126,6 +156,13 @@ export const api = {
   focus: (day: string) => req<DayFocus>("GET", `/api/days/${day}/focus`),
   putFocus: (day: string, f: Omit<FocusFields, "day">) => req<FocusFields>("PUT", `/api/days/${day}/focus`, f),
   copyFocus: (day: string) => req<FocusFields>("POST", `/api/days/${day}/focus/copy-previous`),
+  timer: () => req<TimerState>("GET", "/api/timer"),
+  timerStart: (body: { kind?: "focus" | "break"; card_id?: number | null; minutes?: number | null }) =>
+    req<TimerState>("POST", "/api/timer/start", body),
+  timerPause: () => req<TimerState>("POST", "/api/timer/pause"),
+  timerResume: () => req<TimerState>("POST", "/api/timer/resume"),
+  timerStop: () => req<TimerState>("POST", "/api/timer/stop"),
+  timerSettings: (patch: Partial<FocusSettings>) => req<FocusSettings>("PUT", "/api/timer/settings", patch),
   labels: () => req<Label[]>("GET", "/api/labels"),
   addLabel: (name: string, color: string) => req<Label>("POST", "/api/labels", { name, color }),
   patchLabel: (id: number, patch: Partial<Pick<Label, "name" | "color">>) => req<Label>("PATCH", `/api/labels/${id}`, patch),

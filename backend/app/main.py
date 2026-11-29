@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import boards, days, labels, media, motivation, push, ritual
+from . import boards, days, labels, media, motivation, push, ritual, timer
 from .db import BACKGROUND_DIR, Base, VIDEO_DIR, engine
 
 Base.metadata.create_all(engine)
@@ -30,12 +30,12 @@ _migrate()
 
 @asynccontextmanager
 async def lifespan(_app):
-    task = None
+    tasks = []
     if os.environ.get("DISABLE_SCHEDULER") != "1":
-        task = asyncio.create_task(push.scheduler_loop())
+        tasks = [asyncio.create_task(push.scheduler_loop()), asyncio.create_task(timer.timer_loop())]
     yield
-    if task:
-        task.cancel()
+    for t in tasks:
+        t.cancel()
 
 
 app = FastAPI(title="My Board", lifespan=lifespan)
@@ -46,6 +46,7 @@ app.include_router(media.router)
 app.include_router(motivation.router)
 app.include_router(push.router)
 app.include_router(ritual.router)
+app.include_router(timer.router)
 
 
 @app.get("/api/health")

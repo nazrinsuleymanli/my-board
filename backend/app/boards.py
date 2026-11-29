@@ -9,10 +9,13 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .db import UPLOAD_DIR, get_db
 from .labels import check_label_id, label_for_color
+from .reminders import clean_link, clean_remind, effective_remind
+from .routines import apply_routines
 from .models import Attachment, Board, BoardList, Card
 from .video import make_poster, normalize_video
 
@@ -43,6 +46,11 @@ def card_out(c: Card) -> dict:
         "title": c.title,
         "description": c.description,
         "time": c.time,
+        "duration_minutes": c.duration_minutes,
+        "routine_id": c.routine_id,
+        "link": c.link,
+        "location": c.location,
+        "remind_minutes": effective_remind(c),  # None = no reminder
         "label": c.label_ref.color if c.label_ref else None,  # color, kept for older clients
         "label_id": c.label_id,
         "label_name": c.label_ref.name if c.label_ref else None,
@@ -95,7 +103,8 @@ def carry_over(db: Session, target: Board) -> int:
         select(Card, BoardList, Board)
         .join(BoardList, Card.list_id == BoardList.id)
         .join(Board, BoardList.board_id == Board.id)
-        .where(Board.kind == "daily", Board.day < target.day, BoardList.is_done.is_(False))
+        .where(Board.kind == "daily", Board.day < target.day, BoardList.is_done.is_(False),
+               Card.routine_id.is_(None))  # routine cards belong to their own day: never carried
         .order_by(Board.day, BoardList.position, Card.position)
     ).all()
     by_title = {l.title.lower(): l for l in target.lists if not l.is_done}
@@ -113,9 +122,15 @@ def carry_over(db: Session, target: Board) -> int:
 def get_or_create_daily(db: Session, day: date, is_today: bool) -> Board:
     b = db.scalar(select(Board).where(Board.day == day))
     if not b:
-        b = _new_board(db, day.strftime("%A, %d %B"), "daily", day)
+        try:
+            b = _new_board(db, day.strftime("%A, %d %B"), "daily", day)
+        except IntegrityError:
+            # another request (e.g. the phone) created this day's board at the same moment: use that one
+            db.rollback()
+            b = db.scalar(select(Board).where(Board.day == day))
     if is_today:  # every open of today's board pulls in anything left unfinished on earlier days
         carry_over(db, b)
+    apply_routines(db, b)
     db.commit()
     db.refresh(b)
     return b
@@ -136,6 +151,10 @@ class CardIn(BaseModel):
     title: str = Field(min_length=1, max_length=500)
     description: str = ""
     time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
+    duration_minutes: int | None = Field(None, ge=1, le=24 * 60)
+    link: str | None = Field(None, max_length=1000)
+    location: str | None = Field(None, max_length=300)
+    remind_minutes: int | None = None  # 0 = off; omitted = default
     label_id: int | None = None
     label: str | None = None  # legacy: a color key; mapped to a label
 
@@ -144,6 +163,10 @@ class CardPatch(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=500)
     description: str | None = None
     time: str | None = Field(None, pattern=r"^(\d{2}:\d{2})?$")
+    duration_minutes: int | None = Field(None, ge=0, le=24 * 60)  # 0 clears
+    link: str | None = Field(None, max_length=1000)  # "" clears
+    location: str | None = Field(None, max_length=300)  # "" clears
+    remind_minutes: int | None = None  # 0 = off
     label_id: int | None = None
     label: str | None = None  # legacy: a color key; mapped to a label
 
@@ -262,16 +285,28 @@ def delete_list(list_id: int, db: Session = Depends(get_db)):
 
 # ---------- routes: cards ----------
 
-@router.post("/lists/{list_id}/cards", status_code=201)
-def add_card(list_id: int, body: CardIn, db: Session = Depends(get_db)):
-    l = _get(db, BoardList, list_id)
+def _create_card(db: Session, l: BoardList, body: "CardIn") -> dict:
     label_id = check_label_id(db, body.label_id) if body.label_id is not None else label_for_color(db, body.label)
     c = Card(title=body.title.strip(), description=body.description, time=body.time or None,
-             label_id=label_id, position=len(l.cards))
+             duration_minutes=body.duration_minutes, label_id=label_id, position=len(l.cards),
+             link=clean_link(body.link), location=(body.location or "").strip() or None,
+             remind_minutes=clean_remind(body.remind_minutes))
     l.cards.append(c)
     db.commit()
     db.refresh(c)
     return card_out(c)
+
+
+@router.post("/lists/{list_id}/cards", status_code=201)
+def add_card(list_id: int, body: CardIn, db: Session = Depends(get_db)):
+    return _create_card(db, _get(db, BoardList, list_id), body)
+
+
+@router.post("/days/{day}/cards", status_code=201)
+def add_day_card(day: date, body: CardIn, db: Session = Depends(get_db)):
+    """Planner: add a card to any day's To Do (creates that day's board if needed)."""
+    b = get_or_create_daily(db, day, False)
+    return _create_card(db, next((l for l in b.lists if not l.is_done), b.lists[0]), body)
 
 
 @router.patch("/cards/{card_id}")
@@ -286,8 +321,14 @@ def patch_card(card_id: int, body: CardPatch, db: Session = Depends(get_db)):
     for k, v in data.items():
         if k == "title":
             v = v.strip()
-        if k == "time":
+        if k in ("time", "duration_minutes"):
             v = v or None
+        if k == "link":
+            v = clean_link(v)
+        if k == "location":
+            v = (v or "").strip() or None
+        if k == "remind_minutes":
+            v = clean_remind(v)
         setattr(c, k, v)
     db.commit()
     db.refresh(c)
@@ -309,15 +350,15 @@ def delete_card(card_id: int, db: Session = Depends(get_db)):
 @router.post("/cards/{card_id}/move-to-day")
 def move_card_to_day(card_id: int, body: MoveToDayIn, db: Session = Depends(get_db)):
     """e.g. 'move to tomorrow' — goes to the same-named column of that day's board."""
-    c = _get(db, Card, card_id)
+    _get(db, Card, card_id)  # 404 before creating anything
+    target_board = get_or_create_daily(db, body.day, False)
+    c = db.get(Card, card_id)  # re-load: creating the board may have committed or rolled back
     src = c.board_list
-    target_board = db.scalar(select(Board).where(Board.day == body.day)) or _new_board(
-        db, body.day.strftime("%A, %d %B"), "daily", body.day
-    )
     dest = next((l for l in target_board.lists if l.title.lower() == src.title.lower()), target_board.lists[0])
     for i, other in enumerate(x for x in src.cards if x.id != c.id):
         other.position = i
     c.position = len(dest.cards)
+    c.routine_id = None  # moved by hand: now an ordinary card of that day
     c.board_list = dest  # re-parent (not remove(), which would delete the orphan)
     db.commit()
     db.refresh(c)

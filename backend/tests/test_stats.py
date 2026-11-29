@@ -38,9 +38,9 @@ def test_days_series_with_goals_and_empty_days(client):
     client.put("/api/days/2026-11-10/focus", json={"goal": "Study", "goal_minutes": 240})
     s = stats(client, days=3)["days"]
     assert s == [
-        {"day": "2026-11-10", "seconds": 4500, "sessions": 2, "goal_minutes": 240},
-        {"day": "2026-11-11", "seconds": 0, "sessions": 0, "goal_minutes": None},
-        {"day": "2026-11-12", "seconds": 0, "sessions": 0, "goal_minutes": None},
+        {"day": "2026-11-10", "seconds": 4500, "sessions": 2, "cards": 0, "goal_minutes": 240},
+        {"day": "2026-11-11", "seconds": 0, "sessions": 0, "cards": 0, "goal_minutes": None},
+        {"day": "2026-11-12", "seconds": 0, "sessions": 0, "cards": 0, "goal_minutes": None},
     ]
     assert len(stats(client, days=30)["days"]) == 30
     assert client.get("/api/stats/focus", params={"day": "2026-11-12", "days": 0}).status_code == 422
@@ -99,3 +99,25 @@ def test_halal_shows_yesterdays_focus(client):
     h = client.get("/api/halal", params={"day": "2026-11-12"}).json()
     assert h["focus_seconds"] == 12000
     assert h["line"] == "Halaldır sənə 💛 · ⏱ 3 saat 20 dəq fokus"
+
+
+def done_card(client, day, title, minutes, label_id=None):
+    b = client.get(f"/api/days/{day}/board").json()
+    done = b["lists"][-1]["id"]
+    return client.post(f"/api/lists/{done}/cards", json={"title": title, "duration_minutes": minutes, "label_id": label_id}).json()
+
+
+def test_done_cards_with_length_count_once(client):
+    work = client.post("/api/labels", json={"name": "Work", "color": "amber"}).json()
+    done_card(client, "2026-11-12", "Daily meeting", 30, work["id"])
+    focused = done_card(client, "2026-11-12", "Thesis", 120)  # has a real session: its length is NOT added
+    add_session("2026-11-12", 50)
+    with SessionLocal() as db:
+        s = db.query(FocusSession).one()
+        s.card_id = focused["id"]
+        db.commit()
+    todo = client.get("/api/days/2026-11-12/board").json()["lists"][0]["id"]
+    client.post(f"/api/lists/{todo}/cards", json={"title": "not done yet", "duration_minutes": 60})
+    st = stats(client)
+    assert st["days"][-1] == {"day": "2026-11-12", "seconds": (30 + 50) * 60, "sessions": 1, "cards": 1, "goal_minutes": None}
+    assert {l["name"]: l["seconds"] for l in st["labels"]} == {"Label-siz": 3000, "Work": 1800}

@@ -3,17 +3,19 @@
 Idea (same as the ritual): feelings of "not enough" listen to evidence, so show real numbers
 from her own data. Only what was done is shown, never what was missing.
 
-`worked_by_day` is the single place that decides "how much did I work on day X".
-Today it reads finished focus sessions; #24 will add Done cards with a length here.
+`worked_by_day` is the single place that decides "how much did I work on day X":
+- finished (or stopped-early) focus sessions, and
+- Done cards with a length (e.g. a 30-min meeting), unless that card had focus sessions:
+  then the real session minutes already count, so the length is not added again.
 """
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from .db import get_db
-from .models import DayFocus, FocusSession, Label
+from .models import Board, BoardList, Card, DayFocus, FocusSession, Label
 
 router = APIRouter(prefix="/api")
 
@@ -26,14 +28,35 @@ def _focus_filter(first: date | None, last: date) -> list:
     return f + [FocusSession.day >= first] if first else f
 
 
-def worked_by_day(db: Session, first: date | None, last: date) -> dict[date, dict]:
-    """{day: {"seconds": n, "sessions": n}} for days with any focus time (first=None: from the beginning)."""
+def _done_card_time(db: Session, first: date | None, last: date) -> list[tuple[date, int | None, int]]:
+    """(day, label_id, seconds) for Done cards with a length and no focus sessions of their own."""
+    had_focus = exists().where(FocusSession.card_id == Card.id, FocusSession.kind == "focus", FocusSession.ended_at.is_not(None))
+    where = [Board.kind == "daily", Board.day <= last, BoardList.is_done.is_(True), Card.duration_minutes.is_not(None), ~had_focus]
+    if first:
+        where.append(Board.day >= first)
     rows = db.execute(
+        select(Board.day, Card.label_id, Card.duration_minutes)
+        .join(BoardList, Card.list_id == BoardList.id)
+        .join(Board, BoardList.board_id == Board.id)
+        .where(*where)
+    )
+    return [(d, label_id, minutes * 60) for d, label_id, minutes in rows]
+
+
+def worked_by_day(db: Session, first: date | None, last: date) -> dict[date, dict]:
+    """{day: {"seconds": n, "sessions": n, "cards": n}} for days with any worked time (first=None: from the beginning)."""
+    out: dict[date, dict] = {}
+    for d, s, n in db.execute(
         select(FocusSession.day, func.sum(FocusSession.actual_seconds), func.count(FocusSession.id))
         .where(*_focus_filter(first, last))
         .group_by(FocusSession.day)
-    )
-    return {d: {"seconds": int(s or 0), "sessions": int(n)} for d, s, n in rows}
+    ):
+        out[d] = {"seconds": int(s or 0), "sessions": int(n), "cards": 0}
+    for d, _, secs in _done_card_time(db, first, last):
+        e = out.setdefault(d, {"seconds": 0, "sessions": 0, "cards": 0})
+        e["seconds"] += secs
+        e["cards"] += 1
+    return out
 
 
 def fmt_az(seconds: int) -> str:
@@ -44,13 +67,17 @@ def fmt_az(seconds: int) -> str:
 
 
 def by_label(db: Session, first: date, last: date) -> list[dict]:
-    rows = db.execute(
+    totals: dict[int | None, int] = {}
+    for label_id, secs in db.execute(
         select(FocusSession.label_id, func.sum(FocusSession.actual_seconds))
         .where(*_focus_filter(first, last))
         .group_by(FocusSession.label_id)
-    ).all()
+    ):
+        totals[label_id] = totals.get(label_id, 0) + int(secs or 0)
+    for _, label_id, secs in _done_card_time(db, first, last):
+        totals[label_id] = totals.get(label_id, 0) + secs
     out = []
-    for label_id, secs in rows:
+    for label_id, secs in totals.items():
         l = db.get(Label, label_id) if label_id else None
         out.append({
             "label_id": l.id if l else None,
@@ -87,7 +114,7 @@ def focus_stats(day: date, days: int = Query(7, ge=1, le=92), db: Session = Depe
     series = []
     for i in range(days):
         d = first + timedelta(days=i)
-        v = everything.get(d, {"seconds": 0, "sessions": 0})
+        v = everything.get(d, {"seconds": 0, "sessions": 0, "cards": 0})
         series.append({"day": d.isoformat(), **v, "goal_minutes": goals.get(d)})
 
     longest = db.scalar(

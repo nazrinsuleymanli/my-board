@@ -8,6 +8,7 @@ import { DayPage } from "./pages/DayPage";
 import { MorningPage } from "./pages/MorningPage";
 import { RitualPage, WinsPage } from "./pages/RitualPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { WeekPage } from "./pages/WeekPage";
 import { TimerPill } from "./components/FocusTimer";
 import { TimerProvider } from "./timer";
 import { applyTheme, seasonOf, Theme, THEMES, ThemeKey } from "./theme";
@@ -104,7 +105,7 @@ export default function App() {
             <NavLink to="/" end>
               <span>☀</span>Today
             </NavLink>
-            <NavLink to="/calendar">
+            <NavLink to="/calendar" className={({ isActive }) => (isActive || window.location.pathname.startsWith("/week") ? "active" : "")}>
               <span>▦</span>Month
             </NavLink>
             <NavLink to="/boards">
@@ -122,6 +123,8 @@ export default function App() {
               <Route path="/" element={<DayPage key="today" />} />
               <Route path="/day/:day" element={<DayPage />} />
               <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/week" element={<WeekPage />} />
+              <Route path="/week/:day" element={<WeekPage />} />
               <Route path="/boards" element={<BoardsPage />} />
               <Route path="/boards/:id" element={<BoardPage />} />
               <Route path="/settings" element={<SettingsPage />} />

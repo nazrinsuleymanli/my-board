@@ -138,3 +138,23 @@ def test_late_additions_to_yesterday_still_carry_over(client):
     client.post(f"/api/lists/{y['lists'][0]['id']}/cards", json={"title": "added late"})
     t = daily(client, "2026-11-12", today=True)
     assert [c["title"] for c in t["lists"][0]["cards"]] == ["added late"]
+
+
+def test_daily_board_created_by_two_requests_at_once(client, monkeypatch):
+    """The phone and the computer open the same new day at the same moment: no crash, one board."""
+    from app import boards
+    from app.db import SessionLocal
+
+    original = boards._new_board
+
+    def racing(db, title, kind, day=None):
+        if kind == "daily":
+            with SessionLocal() as other:  # the "other device" wins the race
+                original(other, title, kind, day)
+                other.commit()
+        return original(db, title, kind, day)
+
+    monkeypatch.setattr(boards, "_new_board", racing)
+    b = daily(client, "2026-11-20")
+    monkeypatch.setattr(boards, "_new_board", original)
+    assert daily(client, "2026-11-20")["id"] == b["id"]

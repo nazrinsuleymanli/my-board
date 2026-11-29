@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import boards, days, labels, media, motivation, push, ritual, stats, timer
+from . import boards, days, labels, media, motivation, planner, push, reminders, ritual, routines, stats, timer
 from .db import BACKGROUND_DIR, Base, VIDEO_DIR, engine
 
 Base.metadata.create_all(engine)
@@ -19,11 +19,25 @@ def _migrate():
 
     cols = {c["name"] for c in inspect(engine).get_columns("attachments")}
     card_cols = {c["name"] for c in inspect(engine).get_columns("cards")}
+    routine_cols = {c["name"] for c in inspect(engine).get_columns("routines")}
     with engine.begin() as conn:
         if "poster_name" not in cols:
             conn.execute(text("ALTER TABLE attachments ADD COLUMN poster_name VARCHAR(100)"))
         if "label_id" not in card_cols:  # old color labels are linked to named labels by labels.ensure_labels
             conn.execute(text("ALTER TABLE cards ADD COLUMN label_id INTEGER REFERENCES labels(id) ON DELETE SET NULL"))
+        if "duration_minutes" not in card_cols:
+            conn.execute(text("ALTER TABLE cards ADD COLUMN duration_minutes INTEGER"))
+        if "routine_id" not in card_cols:
+            conn.execute(text("ALTER TABLE cards ADD COLUMN routine_id INTEGER REFERENCES routines(id) ON DELETE SET NULL"))
+        for table, cols in (("cards", card_cols), ("routines", routine_cols)):
+            if "link" not in cols:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN link VARCHAR(1000)"))
+            if "location" not in cols:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN location VARCHAR(300)"))
+            if "remind_minutes" not in cols:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN remind_minutes INTEGER"))
+        if "reminded_for" not in card_cols:
+            conn.execute(text("ALTER TABLE cards ADD COLUMN reminded_for VARCHAR(16)"))
 
 
 _migrate()
@@ -32,7 +46,7 @@ _migrate()
 async def lifespan(_app):
     tasks = []
     if os.environ.get("DISABLE_SCHEDULER") != "1":
-        tasks = [asyncio.create_task(push.scheduler_loop()), asyncio.create_task(timer.timer_loop())]
+        tasks = [asyncio.create_task(loop()) for loop in (push.scheduler_loop, timer.timer_loop, reminders.reminder_loop)]
     yield
     for t in tasks:
         t.cancel()
@@ -48,6 +62,8 @@ app.include_router(push.router)
 app.include_router(ritual.router)
 app.include_router(timer.router)
 app.include_router(stats.router)
+app.include_router(routines.router)
+app.include_router(planner.router)
 
 
 @app.get("/api/health")

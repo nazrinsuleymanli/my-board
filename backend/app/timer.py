@@ -115,13 +115,11 @@ def session_out(s: FocusSession, now: datetime) -> dict:
 
 
 def day_total(db: Session, day: date) -> dict:
-    """Focus time saved for a day (finished + stopped-early sessions, breaks not counted)."""
-    secs, n = db.execute(
-        select(func.coalesce(func.sum(FocusSession.actual_seconds), 0), func.count(FocusSession.id)).where(
-            FocusSession.day == day, FocusSession.kind == "focus", FocusSession.ended_at.is_not(None)
-        )
-    ).one()
-    return {"day": day.isoformat(), "focus_seconds": int(secs), "sessions": int(n)}
+    """Worked time for a day: focus sessions + Done cards with a length (see stats.worked_by_day)."""
+    from .stats import worked_by_day
+
+    w = worked_by_day(db, day, day).get(day, {"seconds": 0, "sessions": 0})
+    return {"day": day.isoformat(), "focus_seconds": w["seconds"], "sessions": w["sessions"]}
 
 
 def _stop(s: FocusSession, now: datetime, db: Session) -> FocusSession | None:

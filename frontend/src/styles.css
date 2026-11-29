@@ -2861,3 +2861,256 @@ a.chip {
 .plan-form input[type="number"] {
   width: 80px;
 }
+
+/* ---------- week planner ---------- */
+.week-head {
+  flex-wrap: wrap;
+}
+.view-switch {
+  margin-left: auto;
+}
+.view-switch a {
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.view-switch a.on {
+  background: var(--card);
+  color: var(--card-text);
+  font-weight: 600;
+}
+.wk-hint {
+  cursor: pointer;
+  margin: -8px 0 12px;
+}
+.wk {
+  --gutter: 52px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.wk-top,
+.wk-grid {
+  display: grid;
+  grid-template-columns: var(--gutter) repeat(var(--cols), minmax(0, 1fr));
+}
+.wk-top {
+  border-bottom: 1px solid var(--border);
+}
+.wk-dayhead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 6px;
+  border-left: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  min-width: 0;
+}
+.wk-dayname {
+  color: inherit;
+  text-decoration: none;
+  font-size: 13px;
+}
+.wk-dayname span {
+  color: var(--meta);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11px;
+  font-weight: 600;
+}
+.wk-dayname b {
+  font-size: 18px;
+}
+.wk-dayhead.today .wk-dayname b {
+  color: var(--accent);
+}
+.wk-total {
+  font-size: 11px;
+  color: color-mix(in srgb, var(--text) 75%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.wk-anytime {
+  text-align: left;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border-left: 3px solid var(--c);
+  background: rgba(127, 127, 127, 0.15);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wk-anytime.done {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.wk-scroll {
+  max-height: calc(100vh - 230px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.wk-grid {
+  position: relative;
+}
+.wk-gutter {
+  position: relative;
+}
+.wk-gutter span {
+  position: absolute;
+  right: 6px;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: var(--meta);
+  font-variant-numeric: tabular-nums;
+}
+.wk-gutter span:first-child {
+  transform: none;
+}
+.wk-col {
+  position: relative;
+  border-left: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  cursor: cell;
+}
+.wk-col.today {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.wk-hour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  pointer-events: none;
+}
+.wk-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px solid var(--accent);
+  z-index: 3;
+  pointer-events: none;
+}
+.wk-now::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.wk-block {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--card-text);
+  background: color-mix(in srgb, var(--c) 30%, var(--card));
+  border-left: 3px solid var(--c);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+.wk-block.done {
+  opacity: 0.55;
+}
+.wk-block.planned {
+  background: transparent;
+  color: var(--text);
+  border: 1px dashed var(--c);
+  border-left-width: 3px;
+  box-shadow: none;
+  cursor: pointer;
+}
+.wk-block.dragging {
+  z-index: 10;
+  cursor: grabbing;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+  opacity: 0.95;
+}
+.wb-time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.wb-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wb-join {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  text-decoration: none;
+  background: var(--accent);
+  color: #1b1712;
+}
+.wb-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.wb-resize::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 18px;
+  height: 2px;
+  margin-left: -9px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0;
+}
+.wk-block:hover .wb-resize::after {
+  opacity: 0.4;
+}
+.slot-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.slot-form .row {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .wk {
+    --gutter: 44px;
+  }
+  .wk-scroll {
+    max-height: calc(100vh - var(--nav-h) - 200px);
+  }
+  .wk-block {
+    font-size: 12px;
+  }
+  .view-switch {
+    margin-left: 0;
+  }
+}
+.wk-block.short {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 5px;
+  white-space: nowrap;
+  padding-top: 2px;
+}
+.wk-block.short .wb-title {
+  min-width: 0;
+}

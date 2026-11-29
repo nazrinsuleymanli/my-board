@@ -3,6 +3,7 @@ import { useApp } from "../App";
 import { api, iso, MonthView, parseIso, PlannerItem, Special, todayIso } from "../api";
 import { LABEL_COLORS } from "../components/CardFace";
 import { DayPlanPanel, PlanLine } from "../components/DayPlan";
+import { ViewSwitch } from "./WeekPage";
 import { THEMES } from "../theme";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -64,6 +65,7 @@ export function CalendarPage() {
             this month
           </button>
         )}
+        <ViewSwitch current="month" />
       </header>
 
       <div className="calendar-layout">

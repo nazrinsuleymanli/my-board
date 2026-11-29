@@ -9,6 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .db import UPLOAD_DIR, get_db
@@ -121,7 +122,12 @@ def carry_over(db: Session, target: Board) -> int:
 def get_or_create_daily(db: Session, day: date, is_today: bool) -> Board:
     b = db.scalar(select(Board).where(Board.day == day))
     if not b:
-        b = _new_board(db, day.strftime("%A, %d %B"), "daily", day)
+        try:
+            b = _new_board(db, day.strftime("%A, %d %B"), "daily", day)
+        except IntegrityError:
+            # another request (e.g. the phone) created this day's board at the same moment: use that one
+            db.rollback()
+            b = db.scalar(select(Board).where(Board.day == day))
     if is_today:  # every open of today's board pulls in anything left unfinished on earlier days
         carry_over(db, b)
     apply_routines(db, b)
@@ -344,11 +350,10 @@ def delete_card(card_id: int, db: Session = Depends(get_db)):
 @router.post("/cards/{card_id}/move-to-day")
 def move_card_to_day(card_id: int, body: MoveToDayIn, db: Session = Depends(get_db)):
     """e.g. 'move to tomorrow' — goes to the same-named column of that day's board."""
-    c = _get(db, Card, card_id)
+    _get(db, Card, card_id)  # 404 before creating anything
+    target_board = get_or_create_daily(db, body.day, False)
+    c = db.get(Card, card_id)  # re-load: creating the board may have committed or rolled back
     src = c.board_list
-    target_board = db.scalar(select(Board).where(Board.day == body.day)) or _new_board(
-        db, body.day.strftime("%A, %d %B"), "daily", body.day
-    )
     dest = next((l for l in target_board.lists if l.title.lower() == src.title.lower()), target_board.lists[0])
     for i, other in enumerate(x for x in src.cards if x.id != c.id):
         other.position = i

@@ -1,25 +1,36 @@
-import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../App";
-import { api, iso, MonthView, parseIso, Special, todayIso } from "../api";
+import { api, iso, MonthView, parseIso, PlannerItem, Special, todayIso } from "../api";
 import { LABEL_COLORS } from "../components/CardFace";
+import { DayPlanPanel, PlanLine } from "../components/DayPlan";
 import { THEMES } from "../theme";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const CELL_LINES = 3; // special days + timed items shown in a cell before "+N"
 
 export function CalendarPage() {
-  const nav = useNavigate();
   const { refreshToday } = useApp();
   const today = todayIso();
   const [ym, setYm] = useState(today.slice(0, 7));
   const [data, setData] = useState<MonthView | null>(null);
-
-  const load = useCallback(() => {
-    api.month(ym).then(setData);
-  }, [ym]);
-  useEffect(load, [load]);
+  const [plan, setPlan] = useState<Record<string, PlannerItem[]>>({});
+  const [selected, setSelected] = useState<string | null>(today);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const [y, m] = ym.split("-").map(Number);
+  const load = useCallback(() => {
+    api.month(ym).then(setData);
+    const last = iso(new Date(y, m, 0));
+    api.planner(`${ym}-01`, last).then((p) => setPlan(p.days)).catch(() => undefined);
+  }, [ym, y, m]);
+  useEffect(load, [load]);
+  useEffect(() => setSelected((s) => (s && s.startsWith(ym) ? s : ym === today.slice(0, 7) ? today : null)), [ym, today]);
+
+  const select = (d: string) => {
+    setSelected(d);
+    if (window.innerWidth <= 760) setTimeout(() => panelRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+  };
+
   const first = new Date(y, m - 1, 1);
   const lead = (first.getDay() + 6) % 7; // Monday-first
   const daysInMonth = new Date(y, m, 0).getDate();
@@ -66,11 +77,16 @@ export function CalendarPage() {
             if (!d) return <div key={`e${i}`} className="cell empty" />;
             const info = data?.days[d];
             const sp = byDay[d] ?? [];
+            const timed = (plan[d] ?? []).filter((it) => it.time);
+            const shownSp = sp.slice(0, 2);
+            const shownTimed = timed.slice(0, Math.max(0, CELL_LINES - shownSp.length));
+            const hidden = sp.length - shownSp.length + timed.length - shownTimed.length;
             return (
               <button
                 key={d}
-                className={`cell ${d === today ? "today" : ""} ${d < today ? "past" : ""}`}
-                onClick={() => nav(d === today ? "/" : `/day/${d}`)}
+                className={`cell ${d === today ? "today" : ""} ${d < today ? "past" : ""} ${d === selected ? "selected" : ""}`}
+                onClick={() => select(d)}
+                aria-pressed={d === selected}
                 data-testid={`cell-${d}`}
               >
                 <span className="num">
@@ -80,13 +96,16 @@ export function CalendarPage() {
                     {info?.mood && <span className="mood-dot" title={THEMES[info.mood].name}>{THEMES[info.mood].emoji}</span>}
                   </span>
                 </span>
-                {sp.slice(0, 2).map((s) => (
+                {shownSp.map((s) => (
                   <span key={s.id} className="pill" style={{ background: LABEL_COLORS[s.color] }}>
                     {s.kind === "motivation" ? "🔥 " : ""}
                     {s.title}
                   </span>
                 ))}
-                {sp.length > 2 && <span className="more">+{sp.length - 2}</span>}
+                {shownTimed.map((it, j) => (
+                  <PlanLine key={j} item={it} />
+                ))}
+                {hidden > 0 && <span className="more">+{hidden} more</span>}
                 {info && info.total > 0 && (
                   <span className="mini-progress" title={`${info.done}/${info.total} done`}>
                     <span style={{ width: `${(info.done / info.total) * 100}%` }} />
@@ -97,6 +116,10 @@ export function CalendarPage() {
           })}
         </div>
 
+        <div className="calendar-side" ref={panelRef}>
+        {selected && (
+          <DayPlanPanel day={selected} items={plan[selected] ?? []} specials={byDay[selected] ?? []} onChanged={changed} />
+        )}
         <aside className="side-panel">
           <h2>Special days</h2>
           <label className="toggle">
@@ -128,6 +151,7 @@ export function CalendarPage() {
             ))}
           </ul>
         </aside>
+        </div>
       </div>
     </div>
   );

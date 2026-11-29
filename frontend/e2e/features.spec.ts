@@ -65,6 +65,8 @@ test("calendar: add a special day, it shows on the month and on that day", async
   await expect(page.getByTestId("special-list")).toContainText("MOI appointment");
   await expect(page.getByTestId(`cell-${day}`)).toContainText("MOI appointment");
   await page.getByTestId(`cell-${day}`).click();
+  await expect(page.getByTestId("day-plan")).toContainText("MOI appointment");
+  await page.getByTestId("open-board").click();
   await expect(page.getByTestId("hero")).toContainText("MOI appointment");
 });
 

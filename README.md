@@ -97,7 +97,7 @@ Key olmadan da işləyir: əvvəlcə favourite-lərin, sonra öz vlog-ların gö
 | **🎯 Günün fokusu** | Board-un üstündə günün əsas hədəfi (məs. "Study · 4 saat") və "Not today" siyahısı (YouTube, Instagram…). "Same as before" əvvəlki günün fokusunu köçürür. |
 | **🍅 Focus timer** | Hər card-da ▶ düyməsi Pomodoro sessiyası başladır (default 50 dəq, Settings-dən dəyişir; hər sessiya üçün 25/90 və ya istənilən dəqiqə). Başlayanda klik səsi, bitəndə bildiriş gəlir. Timer serverdə işləyir, telefon və kompüter eyni vaxtı göstərir. Bu günün fokus vaxtı hədəfə doğru dolur. |
 | **📸 Moment** | Sağ aşağıdakı düymə ilə şəkil və ya qısa video çəkib "indi nə edirəm" yazırsan, saatı ilə birlikdə card kimi düşür. iPhone videoları avtomatik mp4-ə çevrilir. |
-| **Month** | Hər günün progress-i, mood-u, ✨ ritual günləri və special day-lər görünür. |
+| **Month** | Hər günün progress-i, mood-u, ✨ ritual günləri, special day-lər və saatlı işləri (məs. "14:00 Interview") görünür. Günə toxunanda yan paneldə həmin günün işləri saat sırası ilə açılır, oradan istənilən günə vaxt, uzunluq, label, link və ünvanla iş əlavə etmək olur. Gələcək günlərdə routine-lər "planlaşdırılıb" kimi görünür. |
 | **Special days** | Month səhifəsindən əlavə olunur. 🔥 Motivation day və ya bütün ay üçün Motivation month seçimi də var. |
 | **Mood və theme-lər** | Hər səhər mood seçirsən. Hər fəsil və mood-un öz çəkilmiş, animasiyalı səhnəsi var. |
 | **🌅 Halaldır sənə** | Səhər dünənki **real** uğurların göstərilir: bitirdiyin işlər, moment-lər, "özüm haqqında" yazdığın bir cümlə. Ümumi tərifləri beyin qəbul etmir, öz sübutlarına isə inanır. |

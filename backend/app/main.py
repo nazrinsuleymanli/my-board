@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import boards, days, labels, media, motivation, push, reminders, ritual, routines, stats, timer
+from . import boards, days, labels, media, motivation, planner, push, reminders, ritual, routines, stats, timer
 from .db import BACKGROUND_DIR, Base, VIDEO_DIR, engine
 
 Base.metadata.create_all(engine)
@@ -63,6 +63,7 @@ app.include_router(ritual.router)
 app.include_router(timer.router)
 app.include_router(stats.router)
 app.include_router(routines.router)
+app.include_router(planner.router)
 
 
 @app.get("/api/health")

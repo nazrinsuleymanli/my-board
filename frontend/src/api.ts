@@ -168,6 +168,23 @@ export type Routine = {
 };
 export type RoutineIn = Omit<Routine, "id" | "start_date">;
 
+export type PlannerItem = {
+  type: "card" | "routine"; // routine = planned, becomes a card when that day's board opens
+  id: number | null;
+  routine_id: number | null;
+  title: string;
+  time: string | null;
+  duration_minutes: number | null;
+  label_id: number | null;
+  label_name: string | null;
+  color: string | null;
+  done: boolean;
+  link: string | null;
+  location: string | null;
+  remind_minutes: number | null;
+};
+export type DayCardIn = Partial<Pick<Card, "time" | "duration_minutes" | "label_id" | "link" | "location">> & { title: string };
+
 export type Label = { id: number; name: string; color: string; position: number };
 
 export const api = {
@@ -198,6 +215,8 @@ export const api = {
   timerResume: () => req<TimerState>("POST", "/api/timer/resume"),
   timerStop: () => req<TimerState>("POST", "/api/timer/stop"),
   timerSettings: (patch: Partial<FocusSettings>) => req<FocusSettings>("PUT", "/api/timer/settings", patch),
+  planner: (first: string, last: string) => req<{ days: Record<string, PlannerItem[]> }>("GET", `/api/planner?first=${first}&last=${last}`),
+  addDayCard: (day: string, card: DayCardIn) => req<Card>("POST", `/api/days/${day}/cards`, card),
   routines: () => req<Routine[]>("GET", "/api/routines"),
   addRoutine: (r: RoutineIn) => req<Routine>("POST", "/api/routines", r),
   patchRoutine: (id: number, r: Partial<RoutineIn>) => req<Routine>("PATCH", `/api/routines/${id}`, r),

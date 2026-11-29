@@ -279,9 +279,7 @@ def delete_list(list_id: int, db: Session = Depends(get_db)):
 
 # ---------- routes: cards ----------
 
-@router.post("/lists/{list_id}/cards", status_code=201)
-def add_card(list_id: int, body: CardIn, db: Session = Depends(get_db)):
-    l = _get(db, BoardList, list_id)
+def _create_card(db: Session, l: BoardList, body: "CardIn") -> dict:
     label_id = check_label_id(db, body.label_id) if body.label_id is not None else label_for_color(db, body.label)
     c = Card(title=body.title.strip(), description=body.description, time=body.time or None,
              duration_minutes=body.duration_minutes, label_id=label_id, position=len(l.cards),
@@ -291,6 +289,18 @@ def add_card(list_id: int, body: CardIn, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(c)
     return card_out(c)
+
+
+@router.post("/lists/{list_id}/cards", status_code=201)
+def add_card(list_id: int, body: CardIn, db: Session = Depends(get_db)):
+    return _create_card(db, _get(db, BoardList, list_id), body)
+
+
+@router.post("/days/{day}/cards", status_code=201)
+def add_day_card(day: date, body: CardIn, db: Session = Depends(get_db)):
+    """Planner: add a card to any day's To Do (creates that day's board if needed)."""
+    b = get_or_create_daily(db, day, False)
+    return _create_card(db, next((l for l in b.lists if not l.is_done), b.lists[0]), body)
 
 
 @router.patch("/cards/{card_id}")

@@ -1,0 +1,103 @@
+# Deploy to the Azure VM after every merge into main (issue #32).
+#
+# The runner SSHes into the VM with a dedicated deploy key, then on the VM:
+#   back up the database -> git pull --ff-only -> docker compose up -d --build -> health check -> prune.
+#
+# Secrets (Settings -> Secrets and variables -> Actions):
+#   VM_HOST         the VM's address
+#   VM_USER         the SSH user (azureuser)
+#   VM_SSH_KEY      private key of the dedicated deploy key (~/.ssh/github_deploy)
+#   VM_KNOWN_HOSTS  the VM's host key line(s) from `ssh-keyscan`, so we only ever talk to the real VM
+name: Deploy to Azure VM
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # "Run workflow" button in the Actions tab, for a manual redeploy
+
+# One deploy at a time. A newer merge waits for the running one instead of cancelling it
+# (cancelling halfway through `docker compose up --build` could leave the app down).
+concurrency:
+  group: deploy-vm
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30 # the VM is small; building the image can take a while
+    steps:
+      - name: Set up SSH (deploy key + pinned host key)
+        env:
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Deploy on the VM
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          SHA: ${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+              -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile=~/.ssh/known_hosts \
+              -o ServerAliveInterval=30 \
+              "$VM_USER@$VM_HOST" "EXPECTED_SHA=$SHA bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd ~/myboard
+
+          echo "== 1/5 Back up the database (the VM disk is the only copy) =="
+          mkdir -p ~/myboard-backups
+          stamp=$(date -u +%Y%m%d-%H%M%S)
+          if docker compose ps --status running --services | grep -qx myboard; then
+            # SQLite online backup: consistent even while the app is writing (WAL mode)
+            docker compose exec -T myboard python -c "import sqlite3; s=sqlite3.connect('/data/app.db'); d=sqlite3.connect('/data/predeploy.db'); s.backup(d); d.close(); s.close()"
+            docker compose cp myboard:/data/predeploy.db ~/myboard-backups/app-$stamp.db
+            docker compose exec -T myboard rm -f /data/predeploy.db
+            echo "saved ~/myboard-backups/app-$stamp.db"
+            # keep the 10 newest backups
+            ls -1t ~/myboard-backups/app-*.db | tail -n +11 | xargs -r rm -f
+          else
+            echo "app is not running: nothing to back up"
+          fi
+
+          echo "== 2/5 Pull the new code =="
+          git fetch --prune origin
+          git checkout main
+          git pull --ff-only origin main
+          echo "now at $(git rev-parse --short HEAD) (expected ${EXPECTED_SHA:0:7})"
+
+          echo "== 3/5 Build and restart =="
+          docker compose up -d --build
+
+          echo "== 4/5 Health check =="
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/api/health > /dev/null; then
+              echo "healthy after ${i}x2s"
+              break
+            fi
+            if [ "$i" = 30 ]; then
+              echo "app did not become healthy; last logs:"
+              docker compose logs --tail 80 myboard
+              exit 1
+            fi
+            sleep 2
+          done
+
+          echo "== 5/5 Clean up old images =="
+          docker image prune -f
+          docker compose ps
+          REMOTE
+
+      - name: Remove the key from the runner
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

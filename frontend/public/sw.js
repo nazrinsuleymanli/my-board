@@ -1,4 +1,4 @@
-/* my board — service worker: only for the morning push message (no offline caching). */
+/* my board — service worker: push messages only (morning, timer, reminders). No offline caching. */
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
@@ -22,7 +22,13 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = new URL((event.notification.data && event.notification.data.url) || "/morning", self.location.origin).href;
+  const target = new URL((event.notification.data && event.notification.data.url) || "/morning", self.location.origin);
+  const url = target.href;
+  // meeting links / Maps (reminders): open them in their own window, don't take over the app
+  if (target.origin !== self.location.origin) {
+    event.waitUntil(self.clients.openWindow(url));
+    return;
+  }
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .db import UPLOAD_DIR, get_db
 from .labels import check_label_id, label_for_color
+from .reminders import clean_link, clean_remind, effective_remind
 from .routines import apply_routines
 from .models import Attachment, Board, BoardList, Card
 from .video import make_poster, normalize_video
@@ -46,6 +47,9 @@ def card_out(c: Card) -> dict:
         "time": c.time,
         "duration_minutes": c.duration_minutes,
         "routine_id": c.routine_id,
+        "link": c.link,
+        "location": c.location,
+        "remind_minutes": effective_remind(c),  # None = no reminder
         "label": c.label_ref.color if c.label_ref else None,  # color, kept for older clients
         "label_id": c.label_id,
         "label_name": c.label_ref.name if c.label_ref else None,
@@ -142,6 +146,9 @@ class CardIn(BaseModel):
     description: str = ""
     time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
     duration_minutes: int | None = Field(None, ge=1, le=24 * 60)
+    link: str | None = Field(None, max_length=1000)
+    location: str | None = Field(None, max_length=300)
+    remind_minutes: int | None = None  # 0 = off; omitted = default
     label_id: int | None = None
     label: str | None = None  # legacy: a color key; mapped to a label
 
@@ -151,6 +158,9 @@ class CardPatch(BaseModel):
     description: str | None = None
     time: str | None = Field(None, pattern=r"^(\d{2}:\d{2})?$")
     duration_minutes: int | None = Field(None, ge=0, le=24 * 60)  # 0 clears
+    link: str | None = Field(None, max_length=1000)  # "" clears
+    location: str | None = Field(None, max_length=300)  # "" clears
+    remind_minutes: int | None = None  # 0 = off
     label_id: int | None = None
     label: str | None = None  # legacy: a color key; mapped to a label
 
@@ -274,7 +284,9 @@ def add_card(list_id: int, body: CardIn, db: Session = Depends(get_db)):
     l = _get(db, BoardList, list_id)
     label_id = check_label_id(db, body.label_id) if body.label_id is not None else label_for_color(db, body.label)
     c = Card(title=body.title.strip(), description=body.description, time=body.time or None,
-             duration_minutes=body.duration_minutes, label_id=label_id, position=len(l.cards))
+             duration_minutes=body.duration_minutes, label_id=label_id, position=len(l.cards),
+             link=clean_link(body.link), location=(body.location or "").strip() or None,
+             remind_minutes=clean_remind(body.remind_minutes))
     l.cards.append(c)
     db.commit()
     db.refresh(c)
@@ -295,6 +307,12 @@ def patch_card(card_id: int, body: CardPatch, db: Session = Depends(get_db)):
             v = v.strip()
         if k in ("time", "duration_minutes"):
             v = v or None
+        if k == "link":
+            v = clean_link(v)
+        if k == "location":
+            v = (v or "").strip() or None
+        if k == "remind_minutes":
+            v = clean_remind(v)
         setattr(c, k, v)
     db.commit()
     db.refresh(c)

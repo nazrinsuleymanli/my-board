@@ -14,6 +14,9 @@ export type Card = {
   time: string | null;
   duration_minutes: number | null;
   routine_id: number | null;
+  link: string | null;
+  location: string | null;
+  remind_minutes: number | null; // minutes before `time`; null = no reminder
   label: string | null; // color of the label
   label_id: number | null;
   label_name: string | null;
@@ -159,6 +162,9 @@ export type Routine = {
   weekdays: number[]; // 0 = Monday
   start_date: string;
   end_date: string | null;
+  link: string | null;
+  location: string | null;
+  remind_minutes: number | null; // null = default (10 min if link/location), 0 = off
 };
 export type RoutineIn = Omit<Routine, "id" | "start_date">;
 
@@ -178,9 +184,9 @@ export const api = {
   patchList: (id: number, patch: Partial<Pick<List, "title" | "is_done">>) => req<List>("PATCH", `/api/lists/${id}`, patch),
   deleteList: (id: number) => req<void>("DELETE", `/api/lists/${id}`),
 
-  addCard: (listId: number, title: string, extra: Partial<Pick<Card, "time" | "duration_minutes" | "label_id" | "description">> = {}) =>
+  addCard: (listId: number, title: string, extra: Partial<Pick<Card, "time" | "duration_minutes" | "label_id" | "description" | "link" | "location" | "remind_minutes">> = {}) =>
     req<Card>("POST", `/api/lists/${listId}/cards`, { title, ...extra }),
-  patchCard: (id: number, patch: Partial<Pick<Card, "title" | "description" | "time" | "duration_minutes" | "label_id">>) =>
+  patchCard: (id: number, patch: Partial<Pick<Card, "title" | "description" | "time" | "duration_minutes" | "label_id" | "link" | "location" | "remind_minutes">>) =>
     req<Card>("PATCH", `/api/cards/${id}`, patch),
   focus: (day: string) => req<DayFocus>("GET", `/api/days/${day}/focus`),
   putFocus: (day: string, f: Omit<FocusFields, "day">) => req<FocusFields>("PUT", `/api/days/${day}/focus`, f),

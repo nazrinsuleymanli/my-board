@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from .db import get_db
 from .labels import check_label_id
+from .reminders import clean_link, clean_remind
 from .models import Board, BoardList, Card, Routine, RoutineDay
 from .push import get_setting
 
@@ -38,7 +39,10 @@ def matches(r: Routine, day: date) -> bool:
 
 
 def _card_fields(r: Routine) -> dict:
-    return {"title": r.title, "time": r.time, "duration_minutes": r.duration_minutes, "label_id": r.label_id}
+    return {
+        "title": r.title, "time": r.time, "duration_minutes": r.duration_minutes, "label_id": r.label_id,
+        "link": r.link, "location": r.location, "remind_minutes": r.remind_minutes,
+    }
 
 
 def apply_routines(db: Session, board: Board) -> int:
@@ -81,6 +85,9 @@ def routine_out(r: Routine) -> dict:
         "weekdays": sorted(weekdays_of(r)),
         "start_date": r.start_date.isoformat(),
         "end_date": r.end_date.isoformat() if r.end_date else None,
+        "link": r.link,
+        "location": r.location,
+        "remind_minutes": r.remind_minutes,  # None = default, 0 = off
     }
 
 
@@ -91,6 +98,9 @@ class RoutineIn(BaseModel):
     label_id: int | None = None
     weekdays: list[int] = Field(min_length=1)  # 0 = Monday … 6 = Sunday
     end_date: date | None = None
+    link: str | None = Field(None, max_length=1000)
+    location: str | None = Field(None, max_length=300)
+    remind_minutes: int | None = None
 
 
 class RoutinePatch(BaseModel):
@@ -100,6 +110,9 @@ class RoutinePatch(BaseModel):
     label_id: int | None = None
     weekdays: list[int] | None = Field(None, min_length=1)
     end_date: date | None = None
+    link: str | None = Field(None, max_length=1000)
+    location: str | None = Field(None, max_length=300)
+    remind_minutes: int | None = None
 
 
 def _check_weekdays(days: list[int]) -> str:
@@ -122,6 +135,8 @@ def add_routine(body: RoutineIn, db: Session = Depends(get_db)):
         title=body.title.strip(), time=body.time, duration_minutes=body.duration_minutes,
         label_id=check_label_id(db, body.label_id), weekdays=_check_weekdays(body.weekdays),
         start_date=today, end_date=body.end_date,
+        link=clean_link(body.link), location=(body.location or "").strip() or None,
+        remind_minutes=clean_remind(body.remind_minutes),
     )
     db.add(r)
     db.commit()
@@ -150,6 +165,12 @@ def patch_routine(routine_id: int, body: RoutinePatch, db: Session = Depends(get
         r.weekdays = _check_weekdays(data["weekdays"])
     if "end_date" in data:
         r.end_date = data["end_date"]
+    if "link" in data:
+        r.link = clean_link(data["link"])
+    if "location" in data:
+        r.location = (data["location"] or "").strip() or None
+    if "remind_minutes" in data:
+        r.remind_minutes = clean_remind(data["remind_minutes"])
     # future days that were opened early: follow the new rule (today and the past stay as they were)
     for card, day in _future_cards(db, r.id, local_today(db)):
         if matches(r, day):

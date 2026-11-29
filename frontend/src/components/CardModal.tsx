@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { addDays, api, Attachment, Card, todayIso } from "../api";
 import { Link } from "react-router-dom";
+import { isHttpLink, REMIND_CHOICES } from "../meeting";
 import { FocusChooser } from "./FocusTimer";
 import { LabelPicker, useLabels } from "./Labels";
 import { Modal } from "./Modal";
@@ -21,7 +22,8 @@ export function CardModal({ card, onClose, onChanged }: { card: Card; onClose: (
   const save = async (patch: Parameters<typeof api.patchCard>[1]) => {
     setC((x) => ({ ...x, ...patch }));
     try {
-      await api.patchCard(card.id, patch);
+      const updated = await api.patchCard(card.id, patch);
+      setC((x) => ({ ...x, ...updated })); // e.g. the reminder default changes when a link is added
       onChanged();
     } catch (e) {
       setError(String((e as Error).message));
@@ -116,6 +118,62 @@ export function CardModal({ card, onClose, onChanged }: { card: Card; onClose: (
               }}
             />
           </div>
+        </div>
+
+        <div className="block meeting-fields">
+          <span>Meeting</span>
+          <div className="field-row">
+            <label className="grow">
+              <span>Link</span>
+              <input
+                type="url"
+                placeholder="Zoom, Teams, Meet or any https:// link"
+                aria-label="Meeting link"
+                defaultValue={c.link ?? ""}
+                key={`link${c.id}`}
+                onBlur={(e) => {
+                  const v = e.target.value.trim();
+                  if (v === (c.link ?? "")) return;
+                  if (v && !isHttpLink(v)) return setError("The link must start with http:// or https://");
+                  setError("");
+                  save({ link: v });
+                }}
+                onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+              />
+            </label>
+            <label className="grow">
+              <span>Location</span>
+              <input
+                placeholder="Address or room"
+                aria-label="Location"
+                maxLength={300}
+                defaultValue={c.location ?? ""}
+                key={`loc${c.id}`}
+                onBlur={(e) => {
+                  const v = e.target.value.trim();
+                  if (v !== (c.location ?? "")) save({ location: v });
+                }}
+                onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+              />
+            </label>
+            {c.time && (
+              <label>
+                <span>Reminder</span>
+                <select
+                  aria-label="Reminder"
+                  value={c.remind_minutes ?? 0}
+                  onChange={(e) => save({ remind_minutes: Number(e.target.value) })}
+                >
+                  {REMIND_CHOICES.map((m) => (
+                    <option key={m} value={m}>
+                      {m ? `${m} min before` : "Off"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          {!c.time && (c.link || c.location) && <p className="hint">Add a time to get a reminder before it starts.</p>}
         </div>
 
         <div className="block">

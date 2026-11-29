@@ -1,5 +1,6 @@
 import { Card, parseIso } from "../api";
 import { fmtMinutes } from "./DayFocus";
+import { joinText, mapsUrl } from "../meeting";
 import { LabelChip } from "./Labels";
 
 export const LABEL_COLORS: Record<string, string> = {
@@ -45,6 +46,35 @@ export function CardFace({ card, done }: { card: Card; done: boolean }) {
             <span className="carried" title="Carried over from an earlier day">
               ↻ {shortDate(card.carried_from)}
             </span>
+          )}
+        </div>
+      )}
+      {(card.link || card.location) && (
+        <div className="card-where">
+          {card.link && (
+            <a
+              className="join-btn"
+              href={card.link}
+              target="_blank"
+              rel="noopener noreferrer"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              ▶ {joinText(card.link)}
+            </a>
+          )}
+          {card.location && (
+            <a
+              className="where-link"
+              href={mapsUrl(card.location)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open in Maps"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              📍 {card.location}
+            </a>
           )}
         </div>
       )}

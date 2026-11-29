@@ -2683,3 +2683,47 @@ a.chip {
   border-color: var(--accent);
   font-weight: 600;
 }
+
+/* ---------- meeting link / location ---------- */
+.card-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+.join-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  background: var(--accent);
+  color: #1b1712;
+}
+.join-btn:hover {
+  filter: brightness(1.08);
+}
+.where-link {
+  font-size: 12px;
+  color: inherit;
+  opacity: 0.8;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.where-link:hover {
+  text-decoration: underline;
+}
+.meeting-fields .field-row label.grow {
+  flex: 1;
+  min-width: 200px;
+}
+.meeting-fields .field-row label.grow input {
+  width: 100%;
+}

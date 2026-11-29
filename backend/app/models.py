@@ -45,6 +45,11 @@ class Card(Base):
     time: Mapped[str | None] = mapped_column(String(5), nullable=True)  # "HH:MM"
     duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)  # length; counts as work when done
     routine_id: Mapped[int | None] = mapped_column(ForeignKey("routines.id", ondelete="SET NULL"), nullable=True)
+    link: Mapped[str | None] = mapped_column(String(1000), nullable=True)  # Zoom / Teams / Meet / any http(s) link
+    location: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # minutes before `time` to send a reminder. NULL = default (10 if the card has a link or location, else off); 0 = off
+    remind_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reminded_for: Mapped[str | None] = mapped_column(String(16), nullable=True)  # "YYYY-MM-DDTHH:MM" already reminded
     label: Mapped[str | None] = mapped_column(String(20), nullable=True)  # legacy color key, see labels.py
     label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="SET NULL"), nullable=True)
     label_ref: Mapped["Label | None"] = relationship()
@@ -66,6 +71,9 @@ class Routine(Base):
     duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="SET NULL"), nullable=True)
     weekdays: Mapped[str] = mapped_column(String(20))  # "0,1,2,3,4" (0 = Monday)
+    link: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    remind_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     start_date: Mapped[date] = mapped_column(Date)  # never stamps days before it was made
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 

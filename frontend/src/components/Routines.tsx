@@ -1,12 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, Routine, RoutineIn } from "../api";
+import { isHttpLink, joinText, REMIND_CHOICES } from "../meeting";
 import { fmtMinutes } from "./DayFocus";
 import { LabelChip, LabelPicker, useLabels } from "./Labels";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]; // 0 = Monday, like the API
 const WEEKDAYS = [0, 1, 2, 3, 4];
 
-const empty: RoutineIn = { title: "", time: null, duration_minutes: null, label_id: null, weekdays: WEEKDAYS, end_date: null };
+const empty: RoutineIn = {
+  title: "",
+  time: null,
+  duration_minutes: null,
+  label_id: null,
+  weekdays: WEEKDAYS,
+  end_date: null,
+  link: null,
+  location: null,
+  remind_minutes: null,
+};
 
 function daysText(days: number[]) {
   if (days.length === 7) return "Every day";
@@ -29,7 +40,7 @@ export function RoutinesPanel() {
   const save = async (r: RoutineIn, id?: number) => {
     setError("");
     try {
-      if (id) await api.patchRoutine(id, { ...r, time: r.time ?? "", duration_minutes: r.duration_minutes ?? 0 });
+      if (id) await api.patchRoutine(id, { ...r, time: r.time ?? "", duration_minutes: r.duration_minutes ?? 0, link: r.link ?? "", location: r.location ?? "" });
       else await api.addRoutine(r);
       setEditing(null);
       reload();
@@ -60,6 +71,8 @@ export function RoutinesPanel() {
                   {daysText(r.weekdays)}
                   {r.duration_minutes ? ` · ${fmtMinutes(r.duration_minutes)}` : ""}
                   {r.end_date ? ` · until ${r.end_date}` : ""}
+                  {r.link ? ` · ${joinText(r.link).replace("Join ", "")}` : ""}
+                  {r.location ? ` · 📍 ${r.location}` : ""}
                 </span>
               </span>
               {(() => {
@@ -98,6 +111,7 @@ export function RoutinesPanel() {
 
 function RoutineForm({ initial, onSave, onCancel }: { initial: RoutineIn; onSave: (r: RoutineIn) => void; onCancel: () => void }) {
   const [r, setR] = useState<RoutineIn>(initial);
+  const badLink = !!r.link && !isHttpLink(r.link);
   const { labels } = useLabels();
   const set = (patch: Partial<RoutineIn>) => setR((x) => ({ ...x, ...patch }));
   const toggleDay = (d: number) =>
@@ -108,7 +122,7 @@ function RoutineForm({ initial, onSave, onCancel }: { initial: RoutineIn; onSave
       data-testid="routine-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (r.title.trim() && r.weekdays.length) onSave({ ...r, title: r.title.trim() });
+        if (r.title.trim() && r.weekdays.length && !badLink) onSave({ ...r, title: r.title.trim(), link: r.link?.trim() || null });
       }}
     >
       <div className="rf-row">
@@ -153,8 +167,34 @@ function RoutineForm({ initial, onSave, onCancel }: { initial: RoutineIn; onSave
           <input type="date" value={r.end_date ?? ""} onChange={(e) => set({ end_date: e.target.value || null })} aria-label="Routine end date" />
         </label>
       </div>
+      <div className="rf-row">
+        <label className="rf-title">
+          <span>Meeting link</span>
+          <input type="url" value={r.link ?? ""} placeholder="https://teams.microsoft.com/…" onChange={(e) => set({ link: e.target.value || null })} aria-label="Routine link" />
+        </label>
+        <label className="rf-title">
+          <span>Location</span>
+          <input value={r.location ?? ""} maxLength={300} placeholder="Office, 3rd floor" onChange={(e) => set({ location: e.target.value || null })} aria-label="Routine location" />
+        </label>
+        <label>
+          <span>Reminder</span>
+          <select
+            aria-label="Routine reminder"
+            value={r.remind_minutes ?? "default"}
+            onChange={(e) => set({ remind_minutes: e.target.value === "default" ? null : Number(e.target.value) })}
+          >
+            <option value="default">Default</option>
+            {REMIND_CHOICES.map((m) => (
+              <option key={m} value={m}>
+                {m ? `${m} min before` : "Off"}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {badLink && <p className="error">The link must start with http:// or https://</p>}
       <div className="row">
-        <button className="primary" type="submit" disabled={!r.title.trim() || !r.weekdays.length}>
+        <button className="primary" type="submit" disabled={!r.title.trim() || !r.weekdays.length || badLink}>
           Save
         </button>
         <button className="ghost" type="button" onClick={onCancel}>

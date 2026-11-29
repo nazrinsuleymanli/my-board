@@ -207,7 +207,7 @@ export function WinsPage() {
               )}
               {w.focus_seconds >= 60 && (
                 <p className="win-focus">
-                  ⏱ {fmtAz(w.focus_seconds)} fokus · {w.sessions} sessiya
+                  ⏱ {fmtAz(w.focus_seconds)} fokus{w.sessions ? ` · ${w.sessions} sessiya` : ""}
                 </p>
               )}
               {w.finished.length > 0 && (

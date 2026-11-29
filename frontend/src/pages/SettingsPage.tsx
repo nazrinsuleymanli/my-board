@@ -3,6 +3,7 @@ import { useApp } from "../App";
 import { api, MorningSettings, todayIso } from "../api";
 import { TimerSettingsPanel } from "../components/FocusTimer";
 import { LabelsPanel } from "../components/Labels";
+import { RoutinesPanel } from "../components/Routines";
 import { Scene } from "../components/Scenes";
 import { enablePush, isSubscribed, pushSupport } from "../push";
 import { THEMES, ThemeKey } from "../theme";
@@ -28,6 +29,7 @@ export function SettingsPage() {
         <h1>Settings</h1>
       </header>
 
+      <RoutinesPanel />
       <TimerSettingsPanel />
       <LabelsPanel />
       <MorningPanel />

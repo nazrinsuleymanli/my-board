@@ -12,6 +12,8 @@ export type Card = {
   title: string;
   description: string;
   time: string | null;
+  duration_minutes: number | null;
+  routine_id: number | null;
   label: string | null; // color of the label
   label_id: number | null;
   label_name: string | null;
@@ -148,6 +150,18 @@ export type TimerState = {
   server_now: string;
 };
 
+export type Routine = {
+  id: number;
+  title: string;
+  time: string | null;
+  duration_minutes: number | null;
+  label_id: number | null;
+  weekdays: number[]; // 0 = Monday
+  start_date: string;
+  end_date: string | null;
+};
+export type RoutineIn = Omit<Routine, "id" | "start_date">;
+
 export type Label = { id: number; name: string; color: string; position: number };
 
 export const api = {
@@ -164,9 +178,9 @@ export const api = {
   patchList: (id: number, patch: Partial<Pick<List, "title" | "is_done">>) => req<List>("PATCH", `/api/lists/${id}`, patch),
   deleteList: (id: number) => req<void>("DELETE", `/api/lists/${id}`),
 
-  addCard: (listId: number, title: string, extra: Partial<Pick<Card, "time" | "label_id" | "description">> = {}) =>
+  addCard: (listId: number, title: string, extra: Partial<Pick<Card, "time" | "duration_minutes" | "label_id" | "description">> = {}) =>
     req<Card>("POST", `/api/lists/${listId}/cards`, { title, ...extra }),
-  patchCard: (id: number, patch: Partial<Pick<Card, "title" | "description" | "time" | "label_id">>) =>
+  patchCard: (id: number, patch: Partial<Pick<Card, "title" | "description" | "time" | "duration_minutes" | "label_id">>) =>
     req<Card>("PATCH", `/api/cards/${id}`, patch),
   focus: (day: string) => req<DayFocus>("GET", `/api/days/${day}/focus`),
   putFocus: (day: string, f: Omit<FocusFields, "day">) => req<FocusFields>("PUT", `/api/days/${day}/focus`, f),
@@ -178,6 +192,10 @@ export const api = {
   timerResume: () => req<TimerState>("POST", "/api/timer/resume"),
   timerStop: () => req<TimerState>("POST", "/api/timer/stop"),
   timerSettings: (patch: Partial<FocusSettings>) => req<FocusSettings>("PUT", "/api/timer/settings", patch),
+  routines: () => req<Routine[]>("GET", "/api/routines"),
+  addRoutine: (r: RoutineIn) => req<Routine>("POST", "/api/routines", r),
+  patchRoutine: (id: number, r: Partial<RoutineIn>) => req<Routine>("PATCH", `/api/routines/${id}`, r),
+  deleteRoutine: (id: number) => req<void>("DELETE", `/api/routines/${id}`),
   labels: () => req<Label[]>("GET", "/api/labels"),
   addLabel: (name: string, color: string) => req<Label>("POST", "/api/labels", { name, color }),
   patchLabel: (id: number, patch: Partial<Pick<Label, "name" | "color">>) => req<Label>("PATCH", `/api/labels/${id}`, patch),

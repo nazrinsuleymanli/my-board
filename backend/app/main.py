@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import boards, days, labels, media, motivation, push, ritual, stats, timer
+from . import boards, days, labels, media, motivation, push, ritual, routines, stats, timer
 from .db import BACKGROUND_DIR, Base, VIDEO_DIR, engine
 
 Base.metadata.create_all(engine)
@@ -24,6 +24,10 @@ def _migrate():
             conn.execute(text("ALTER TABLE attachments ADD COLUMN poster_name VARCHAR(100)"))
         if "label_id" not in card_cols:  # old color labels are linked to named labels by labels.ensure_labels
             conn.execute(text("ALTER TABLE cards ADD COLUMN label_id INTEGER REFERENCES labels(id) ON DELETE SET NULL"))
+        if "duration_minutes" not in card_cols:
+            conn.execute(text("ALTER TABLE cards ADD COLUMN duration_minutes INTEGER"))
+        if "routine_id" not in card_cols:
+            conn.execute(text("ALTER TABLE cards ADD COLUMN routine_id INTEGER REFERENCES routines(id) ON DELETE SET NULL"))
 
 
 _migrate()
@@ -48,6 +52,7 @@ app.include_router(push.router)
 app.include_router(ritual.router)
 app.include_router(timer.router)
 app.include_router(stats.router)
+app.include_router(routines.router)
 
 
 @app.get("/api/health")

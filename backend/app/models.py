@@ -43,6 +43,8 @@ class Card(Base):
     title: Mapped[str] = mapped_column(String(500))
     description: Mapped[str] = mapped_column(Text, default="")
     time: Mapped[str | None] = mapped_column(String(5), nullable=True)  # "HH:MM"
+    duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)  # length; counts as work when done
+    routine_id: Mapped[int | None] = mapped_column(ForeignKey("routines.id", ondelete="SET NULL"), nullable=True)
     label: Mapped[str | None] = mapped_column(String(20), nullable=True)  # legacy color key, see labels.py
     label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="SET NULL"), nullable=True)
     label_ref: Mapped["Label | None"] = relationship()
@@ -53,6 +55,26 @@ class Card(Base):
     attachments: Mapped[list["Attachment"]] = relationship(
         back_populates="card", cascade="all, delete-orphan", order_by="Attachment.id"
     )
+
+
+class Routine(Base):
+    """A repeating event; stamps a card onto each matching day board (see routines.py)."""
+    __tablename__ = "routines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    time: Mapped[str | None] = mapped_column(String(5), nullable=True)  # "HH:MM"
+    duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="SET NULL"), nullable=True)
+    weekdays: Mapped[str] = mapped_column(String(20))  # "0,1,2,3,4" (0 = Monday)
+    start_date: Mapped[date] = mapped_column(Date)  # never stamps days before it was made
+    end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class RoutineDay(Base):
+    """'This routine was already stamped on this day' (so a deleted card doesn't come back)."""
+    __tablename__ = "routine_days"
+    routine_id: Mapped[int] = mapped_column(ForeignKey("routines.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
 
 
 class Label(Base):

@@ -92,6 +92,7 @@ Key olmadan da işləyir: əvvəlcə favourite-lərin, sonra öz vlog-ların gö
 | **Today** | Hər gün üçün avtomatik board yaranır (To Do / Done). Dünəndən qalan bitməmiş card-lar bu günə özü keçir və üstündə **↻ tarix** görünür. |
 | **Drag & drop** | Card-ları sütunlar arasında, sütunları isə header-indən tutub sürüşdür. Sıra avtomatik saxlanılır. |
 | **Card** | Vaxt, label, notes və istənilən fayl əlavə etmək olur (hər fayl 200MB-a qədər). "Move to tomorrow" card-ı sabaha keçirir. |
+| **🔁 Routines** | Təkrarlanan işlər (məs. hər iş günü 07:30 daily meeting, 30 dəq) Settings-dən əlavə olunur. Uyğun hər gün board-a adi card kimi düşür, Done-a keçirəndə uzunluğu iş vaxtı kimi sayılır. Bitməmiş routine card-ı sabaha keçmir. Dəyişiklik yalnız gələcək günlərə təsir edir. |
 | **🎯 Günün fokusu** | Board-un üstündə günün əsas hədəfi (məs. "Study · 4 saat") və "Not today" siyahısı (YouTube, Instagram…). "Same as before" əvvəlki günün fokusunu köçürür. |
 | **🍅 Focus timer** | Hər card-da ▶ düyməsi Pomodoro sessiyası başladır (default 50 dəq, Settings-dən dəyişir; hər sessiya üçün 25/90 və ya istənilən dəqiqə). Başlayanda klik səsi, bitəndə bildiriş gəlir. Timer serverdə işləyir, telefon və kompüter eyni vaxtı göstərir. Bu günün fokus vaxtı hədəfə doğru dolur. |
 | **📸 Moment** | Sağ aşağıdakı düymə ilə şəkil və ya qısa video çəkib "indi nə edirəm" yazırsan, saatı ilə birlikdə card kimi düşür. iPhone videoları avtomatik mp4-ə çevrilir. |

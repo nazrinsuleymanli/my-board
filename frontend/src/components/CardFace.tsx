@@ -1,4 +1,5 @@
 import { Card, parseIso } from "../api";
+import { fmtMinutes } from "./DayFocus";
 import { LabelChip } from "./Labels";
 
 export const LABEL_COLORS: Record<string, string> = {
@@ -29,9 +30,15 @@ export function CardFace({ card, done }: { card: Card; done: boolean }) {
         {done && <span className="check">✓</span>}
         {card.title}
       </div>
-      {(card.time || files > 0 || card.description || card.carried_from) && (
+      {(card.time || card.duration_minutes || card.routine_id || files > 0 || card.description || card.carried_from) && (
         <div className="card-meta">
-          {card.time && <span title="Time">◷ {card.time}</span>}
+          {(card.time || card.duration_minutes) && (
+            <span title="Time and length">
+              {card.time ? `◷ ${card.time}` : "⌛"}
+              {card.duration_minutes ? `${card.time ? " · " : " "}${fmtMinutes(card.duration_minutes)}` : ""}
+            </span>
+          )}
+          {card.routine_id && <span title="From a routine">🔁</span>}
           {card.description && <span title="Has notes">≡</span>}
           {files > 0 && <span title="Attachments">📎 {files}</span>}
           {card.carried_from && (

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .db import UPLOAD_DIR, get_db
 from .labels import check_label_id, label_for_color
+from .routines import apply_routines
 from .models import Attachment, Board, BoardList, Card
 from .video import make_poster, normalize_video
 
@@ -43,6 +44,8 @@ def card_out(c: Card) -> dict:
         "title": c.title,
         "description": c.description,
         "time": c.time,
+        "duration_minutes": c.duration_minutes,
+        "routine_id": c.routine_id,
         "label": c.label_ref.color if c.label_ref else None,  # color, kept for older clients
         "label_id": c.label_id,
         "label_name": c.label_ref.name if c.label_ref else None,
@@ -95,7 +98,8 @@ def carry_over(db: Session, target: Board) -> int:
         select(Card, BoardList, Board)
         .join(BoardList, Card.list_id == BoardList.id)
         .join(Board, BoardList.board_id == Board.id)
-        .where(Board.kind == "daily", Board.day < target.day, BoardList.is_done.is_(False))
+        .where(Board.kind == "daily", Board.day < target.day, BoardList.is_done.is_(False),
+               Card.routine_id.is_(None))  # routine cards belong to their own day: never carried
         .order_by(Board.day, BoardList.position, Card.position)
     ).all()
     by_title = {l.title.lower(): l for l in target.lists if not l.is_done}
@@ -116,6 +120,7 @@ def get_or_create_daily(db: Session, day: date, is_today: bool) -> Board:
         b = _new_board(db, day.strftime("%A, %d %B"), "daily", day)
     if is_today:  # every open of today's board pulls in anything left unfinished on earlier days
         carry_over(db, b)
+    apply_routines(db, b)
     db.commit()
     db.refresh(b)
     return b
@@ -136,6 +141,7 @@ class CardIn(BaseModel):
     title: str = Field(min_length=1, max_length=500)
     description: str = ""
     time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
+    duration_minutes: int | None = Field(None, ge=1, le=24 * 60)
     label_id: int | None = None
     label: str | None = None  # legacy: a color key; mapped to a label
 
@@ -144,6 +150,7 @@ class CardPatch(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=500)
     description: str | None = None
     time: str | None = Field(None, pattern=r"^(\d{2}:\d{2})?$")
+    duration_minutes: int | None = Field(None, ge=0, le=24 * 60)  # 0 clears
     label_id: int | None = None
     label: str | None = None  # legacy: a color key; mapped to a label
 
@@ -267,7 +274,7 @@ def add_card(list_id: int, body: CardIn, db: Session = Depends(get_db)):
     l = _get(db, BoardList, list_id)
     label_id = check_label_id(db, body.label_id) if body.label_id is not None else label_for_color(db, body.label)
     c = Card(title=body.title.strip(), description=body.description, time=body.time or None,
-             label_id=label_id, position=len(l.cards))
+             duration_minutes=body.duration_minutes, label_id=label_id, position=len(l.cards))
     l.cards.append(c)
     db.commit()
     db.refresh(c)
@@ -286,7 +293,7 @@ def patch_card(card_id: int, body: CardPatch, db: Session = Depends(get_db)):
     for k, v in data.items():
         if k == "title":
             v = v.strip()
-        if k == "time":
+        if k in ("time", "duration_minutes"):
             v = v or None
         setattr(c, k, v)
     db.commit()
@@ -318,6 +325,7 @@ def move_card_to_day(card_id: int, body: MoveToDayIn, db: Session = Depends(get_
     for i, other in enumerate(x for x in src.cards if x.id != c.id):
         other.position = i
     c.position = len(dest.cards)
+    c.routine_id = None  # moved by hand: now an ordinary card of that day
     c.board_list = dest  # re-parent (not remove(), which would delete the orphan)
     db.commit()
     db.refresh(c)

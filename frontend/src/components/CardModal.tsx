@@ -81,6 +81,24 @@ export function CardModal({ card, onClose, onChanged }: { card: Card; onClose: (
             <span>Time</span>
             <input type="time" value={c.time ?? ""} onChange={(e) => save({ time: e.target.value || null })} />
           </label>
+          <label>
+            <span>Length (min)</span>
+            <input
+              type="number"
+              min={1}
+              max={1440}
+              placeholder="e.g. 30"
+              aria-label="Length in minutes"
+              defaultValue={c.duration_minutes ?? ""}
+              key={`len${c.id}`}
+              onBlur={(e) => {
+                const v = parseInt(e.target.value, 10);
+                const next = v >= 1 && v <= 1440 ? v : null;
+                if (next !== card.duration_minutes) save({ duration_minutes: next ?? 0 });
+              }}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            />
+          </label>
           <div>
             <span className="field-label">
               Label{" "}

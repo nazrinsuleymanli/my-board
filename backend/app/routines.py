@@ -50,7 +50,7 @@ def apply_routines(db: Session, board: Board) -> int:
     if board.kind != "daily" or board.day is None:
         return 0
     stamped = set(db.scalars(select(RoutineDay.routine_id).where(RoutineDay.day == board.day)))
-    todo = [r for r in db.scalars(select(Routine)) if r.id not in stamped and matches(r, board.day)]
+    todo = [r for r in db.scalars(select(Routine)) if r.add_to_board and r.id not in stamped and matches(r, board.day)]
     if not todo:
         return 0
     first = next((l for l in board.lists if not l.is_done), board.lists[0])
@@ -88,6 +88,7 @@ def routine_out(r: Routine) -> dict:
         "link": r.link,
         "location": r.location,
         "remind_minutes": r.remind_minutes,  # None = default, 0 = off
+        "add_to_board": r.add_to_board,
     }
 
 
@@ -101,6 +102,7 @@ class RoutineIn(BaseModel):
     link: str | None = Field(None, max_length=1000)
     location: str | None = Field(None, max_length=300)
     remind_minutes: int | None = None
+    add_to_board: bool = True
 
 
 class RoutinePatch(BaseModel):
@@ -113,6 +115,7 @@ class RoutinePatch(BaseModel):
     link: str | None = Field(None, max_length=1000)
     location: str | None = Field(None, max_length=300)
     remind_minutes: int | None = None
+    add_to_board: bool | None = None
 
 
 def _check_weekdays(days: list[int]) -> str:
@@ -136,7 +139,7 @@ def add_routine(body: RoutineIn, db: Session = Depends(get_db)):
         label_id=check_label_id(db, body.label_id), weekdays=_check_weekdays(body.weekdays),
         start_date=today, end_date=body.end_date,
         link=clean_link(body.link), location=(body.location or "").strip() or None,
-        remind_minutes=clean_remind(body.remind_minutes),
+        remind_minutes=clean_remind(body.remind_minutes), add_to_board=body.add_to_board,
     )
     db.add(r)
     db.commit()
@@ -171,9 +174,11 @@ def patch_routine(routine_id: int, body: RoutinePatch, db: Session = Depends(get
         r.location = (data["location"] or "").strip() or None
     if "remind_minutes" in data:
         r.remind_minutes = clean_remind(data["remind_minutes"])
+    if data.get("add_to_board") is not None:
+        r.add_to_board = data["add_to_board"]
     # future days that were opened early: follow the new rule (today and the past stay as they were)
     for card, day in _future_cards(db, r.id, local_today(db)):
-        if matches(r, day):
+        if r.add_to_board and matches(r, day):  # board task turned off: future tasks go away
             for k, v in _card_fields(r).items():
                 setattr(card, k, v)
         else:

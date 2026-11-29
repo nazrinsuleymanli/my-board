@@ -1,14 +1,14 @@
 /* 🗓 Week planner: 7 columns (Mon–Sun), hours from top to bottom, like a paper week planner.
- * Each timed card is a block at its time, as tall as its length. Drag a block to move it,
+ * Shows calendar events and routines (never plain board cards, #39). Each timed event is a block at its
+ * time, as tall as its length. Drag a block to move it,
  * drag its bottom edge to change the length, click an empty slot to add, click a block to open it.
  * Phone: one day at a time (swipe or ‹ ›); press and hold a block to drag it. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { addDays, api, Card, parseIso, PlannerItem, todayIso } from "../api";
-import { CardModal } from "../components/CardModal";
+import { addDays, api, parseIso, PlannerItem, todayIso } from "../api";
 import { LABEL_COLORS } from "../components/CardFace";
 import { fmtMinutes } from "../components/DayFocus";
-import { LabelPicker, useLabels } from "../components/Labels";
+import { emptyEvent, EventForm, EventModal } from "../components/Events";
 import { Modal } from "../components/Modal";
 import { joinText } from "../meeting";
 
@@ -90,7 +90,7 @@ export function WeekPage() {
   const [focusDay, setFocusDay] = useState(pick); // phone: the one day shown
   const [items, setItems] = useState<Record<string, PlannerItem[]>>({});
   const [adding, setAdding] = useState<{ day: string; time: string } | null>(null);
-  const [openCard, setOpenCard] = useState<Card | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
   const [hint, setHint] = useState("");
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -136,32 +136,30 @@ export function WeekPage() {
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
   // ---------- open / drag ----------
-  const openItem = useCallback(async (it: PlannerItem, day: string) => {
+  const openItem = useCallback((it: PlannerItem) => {
     if (it.type === "routine") {
-      setHint(`“${it.title}” is planned from a routine. Change it in Settings → Routines.`);
+      setHint(`“${it.title}” comes from a routine. Change it in Settings → Routines.`);
       return;
     }
-    const board = await api.dailyBoard(day, false);
-    const card = board.lists.flatMap((l) => l.cards).find((c) => c.id === it.id);
-    if (card) setOpenCard(card);
+    if (it.id) setEditing(it.id);
   }, []);
 
   const finish = useCallback(
     async (d: Drag) => {
       const it = d.item;
-      if (!d.active) return openItem(it, d.day); // a plain click
-      if (it.type !== "card" || it.id == null || !it.time) return;
+      if (!d.active) return openItem(it); // a plain click
+      if (it.type !== "event" || it.id == null || !it.time) return;
       try {
         if (d.mode === "resize") {
           const len = Math.max(SNAP, snap(lenOf(it) + d.dMin));
-          if (len !== it.duration_minutes) await api.patchCard(it.id, { duration_minutes: len });
+          if (len !== it.duration_minutes) await api.patchEvent(it.id, { duration_minutes: len });
         } else {
           const visible = narrow ? [focusDay] : days;
           const idx = Math.min(visible.length - 1, Math.max(0, visible.indexOf(d.day) + d.dDays));
           const newDay = visible[idx];
           const newMin = Math.min(24 * 60 - SNAP, Math.max(0, snap(toMin(it.time!) + d.dMin)));
-          if (newDay !== d.day) await api.moveCardToDay(it.id, newDay);
-          if (toTime(newMin) !== it.time) await api.patchCard(it.id, { time: toTime(newMin) });
+          // one call: the event moves, and its board task (if any) follows
+          if (newDay !== d.day || toTime(newMin) !== it.time) await api.patchEvent(it.id, { day: newDay, time: toTime(newMin) });
         }
       } finally {
         load();
@@ -221,7 +219,7 @@ export function WeekPage() {
     const d: Drag = { item, day, mode, x: e.clientX, y: e.clientY, colWidth: col.offsetWidth, dDays: 0, dMin: 0, active: false };
     dragRef.current = d;
     setDrag(d);
-    if (e.pointerType === "touch" && item.type === "card") {
+    if (e.pointerType === "touch" && item.type === "event") {
       holdTimer.current = window.setTimeout(() => {
         if (dragRef.current) {
           dragRef.current = { ...dragRef.current, active: true };
@@ -304,7 +302,7 @@ export function WeekPage() {
                     key={j}
                     className={`wk-anytime ${it.done ? "done" : ""}`}
                     style={{ ["--c" as string]: it.color ? LABEL_COLORS[it.color] : "var(--meta)" }}
-                    onClick={() => openItem(it, d)}
+                    onClick={() => openItem(it)}
                   >
                     {it.done ? "✓ " : ""}
                     {it.title}
@@ -373,7 +371,7 @@ export function WeekPage() {
                           role="button"
                           tabIndex={0}
                           aria-label={`${it.time} ${it.title}${it.duration_minutes ? `, ${fmtMinutes(it.duration_minutes)}` : ""}`}
-                          onKeyDown={(e) => e.key === "Enter" && openItem(it, d)}
+                          onKeyDown={(e) => e.key === "Enter" && openItem(it)}
                           data-testid={`wk-block-${it.title}`}
                         >
                           <span className="wb-time">
@@ -382,7 +380,7 @@ export function WeekPage() {
                           </span>
                           <span className="wb-title">
                             {it.done ? "✓ " : ""}
-                            {it.type === "routine" || it.routine_id ? "🔁 " : ""}
+                            {it.type === "routine" ? "🔁 " : ""}
                             {it.title}
                           </span>
                           {it.link && len >= 50 && ( // short blocks: title first, Join is in the card
@@ -397,7 +395,7 @@ export function WeekPage() {
                               ▶ {joinText(it.link)}
                             </a>
                           )}
-                          {it.type === "card" && (
+                          {it.type === "event" && (
                             <span className="wb-resize" aria-hidden onPointerDown={(e) => startDrag(e, it, d, "resize")} />
                           )}
                         </div>
@@ -411,7 +409,7 @@ export function WeekPage() {
       </div>
 
       {adding && <AddSlot day={adding.day} time={adding.time} onClose={() => setAdding(null)} onAdded={() => (setAdding(null), load())} />}
-      {openCard && <CardModal card={openCard} onClose={() => (setOpenCard(null), load())} onChanged={load} />}
+      {editing && <EventModal eventId={editing} onClose={() => setEditing(null)} onChanged={load} />}
     </div>
   );
 }
@@ -430,45 +428,19 @@ export function ViewSwitch({ current }: { current: "month" | "week" }) {
 }
 
 function AddSlot({ day, time, onClose, onAdded }: { day: string; time: string; onClose: () => void; onAdded: () => void }) {
-  const { labels } = useLabels();
-  const [title, setTitle] = useState("");
-  const [t, setT] = useState(time);
-  const [len, setLen] = useState(60);
-  const [labelId, setLabelId] = useState<number | null>(null);
+  const [initial] = useState(() => emptyEvent(day, time));
   return (
     <Modal onClose={onClose} label="Add to week">
-      <form
-        className="slot-form"
-        data-testid="slot-form"
+      <p className="eyebrow">{parseIso(day).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
+      <EventForm
+        initial={initial}
+        submitText="Add"
+        onCancel={onClose}
         onSubmit={async (e) => {
-          e.preventDefault();
-          if (!title.trim()) return;
-          await api.addDayCard(day, { title: title.trim(), time: t, duration_minutes: len, label_id: labelId });
+          await api.addEvent(e);
           onAdded();
         }}
-      >
-        <p className="eyebrow">{parseIso(day).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
-        <input autoFocus className="title-input" placeholder="What?" value={title} maxLength={500} onChange={(e) => setTitle(e.target.value)} aria-label="Slot title" />
-        <div className="row">
-          <input type="time" value={t} onChange={(e) => setT(e.target.value)} aria-label="Slot time" />
-          <select value={len} onChange={(e) => setLen(Number(e.target.value))} aria-label="Slot length">
-            {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => (
-              <option key={m} value={m}>
-                {fmtMinutes(m)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <LabelPicker labels={labels} value={labelId} onChange={setLabelId} />
-        <div className="row">
-          <button className="primary" type="submit" disabled={!title.trim()}>
-            Add
-          </button>
-          <button className="ghost" type="button" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
-      </form>
+      />
     </Modal>
   );
 }

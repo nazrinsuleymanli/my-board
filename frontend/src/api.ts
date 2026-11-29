@@ -165,23 +165,44 @@ export type Routine = {
   link: string | null;
   location: string | null;
   remind_minutes: number | null; // null = default (10 min if link/location), 0 = off
+  add_to_board: boolean; // stamp a task on each matching day's board
 };
 export type RoutineIn = Omit<Routine, "id" | "start_date">;
 
-export type PlannerItem = {
-  type: "card" | "routine"; // routine = planned, becomes a card when that day's board opens
-  id: number | null;
-  routine_id: number | null;
+/** A calendar event (#39). Board cards never become events; an event may have a linked board task. */
+export type CalendarEvent = {
+  id: number;
+  day: string;
   title: string;
   time: string | null;
   duration_minutes: number | null;
   label_id: number | null;
   label_name: string | null;
   color: string | null;
-  done: boolean;
+  link: string | null;
+  location: string | null;
+  remind_minutes: number | null; // effective: null = no reminder
+  remind_minutes_raw: number | null; // chosen: null = default, 0 = off
+  card_id: number | null;
+  on_board: boolean; // "also add to my board as a task"
+  done: boolean; // the linked task is done
+};
+export type EventIn = {
+  day: string;
+  title: string;
+  time: string | null;
+  duration_minutes: number | null;
+  label_id: number | null;
   link: string | null;
   location: string | null;
   remind_minutes: number | null;
+  on_board: boolean;
+};
+/** One item in the Month / Week calendar: an event, or a routine on a matching day. */
+export type PlannerItem = Omit<CalendarEvent, "id"> & {
+  type: "event" | "routine";
+  id: number | null; // event id (routines: null)
+  routine_id: number | null;
 };
 export type DayCardIn = Partial<Pick<Card, "time" | "duration_minutes" | "label_id" | "link" | "location">> & { title: string };
 
@@ -217,6 +238,10 @@ export const api = {
   timerSettings: (patch: Partial<FocusSettings>) => req<FocusSettings>("PUT", "/api/timer/settings", patch),
   planner: (first: string, last: string) => req<{ days: Record<string, PlannerItem[]> }>("GET", `/api/planner?first=${first}&last=${last}`),
   addDayCard: (day: string, card: DayCardIn) => req<Card>("POST", `/api/days/${day}/cards`, card),
+  event: (id: number) => req<CalendarEvent>("GET", `/api/events/${id}`),
+  addEvent: (e: EventIn) => req<CalendarEvent>("POST", "/api/events", e),
+  patchEvent: (id: number, patch: Partial<EventIn>) => req<CalendarEvent>("PATCH", `/api/events/${id}`, patch),
+  deleteEvent: (id: number) => req<void>("DELETE", `/api/events/${id}`),
   routines: () => req<Routine[]>("GET", "/api/routines"),
   addRoutine: (r: RoutineIn) => req<Routine>("POST", "/api/routines", r),
   patchRoutine: (id: number, r: Partial<RoutineIn>) => req<Routine>("PATCH", `/api/routines/${id}`, r),

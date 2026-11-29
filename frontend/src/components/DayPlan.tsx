@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, parseIso, PlannerItem, Special, todayIso } from "../api";
-import { isHttpLink, joinText, mapsUrl } from "../meeting";
+import { joinText, mapsUrl } from "../meeting";
 import { LABEL_COLORS } from "./CardFace";
 import { fmtMinutes } from "./DayFocus";
-import { LabelChip, LabelPicker, useLabels } from "./Labels";
+import { emptyEvent, EventForm, EventModal } from "./Events";
+import { LabelChip } from "./Labels";
 
 /** One line in a month cell: "07:30 Daily meeting". */
 export function PlanLine({ item }: { item: PlannerItem }) {
@@ -17,7 +18,7 @@ export function PlanLine({ item }: { item: PlannerItem }) {
   );
 }
 
-/** Side panel for the selected day: its items in time order + add a timed item. */
+/** Side panel for the selected day: its calendar events and routines in time order + add an event. */
 export function DayPlanPanel({
   day,
   items,
@@ -31,6 +32,11 @@ export function DayPlanPanel({
 }) {
   const d = parseIso(day);
   const isToday = day === todayIso();
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [hint, setHint] = useState("");
+  const blank = useMemo(() => emptyEvent(day), [day]);
+
   return (
     <section className="side-panel day-plan" data-testid="day-plan">
       <div className="dp-head">
@@ -47,11 +53,22 @@ export function DayPlanPanel({
         </p>
       ))}
       {items.length === 0 ? (
-        <p className="hint">Nothing planned yet.</p>
+        <p className="hint">Nothing in the calendar yet.</p>
       ) : (
         <ul className="dp-items" data-testid="day-plan-items">
           {items.map((it, i) => (
-            <li key={`${it.type}-${it.id ?? it.routine_id}-${i}`} className={`${it.done ? "done" : ""} ${it.type === "routine" ? "planned" : ""}`}>
+            <li
+              key={`${it.type}-${it.id ?? it.routine_id}-${i}`}
+              className={`${it.done ? "done" : ""} ${it.type === "routine" ? "planned" : ""}`}
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest("a")) return;
+                if (it.type === "event" && it.id) setEditing(it.id);
+                else setHint(`“${it.title}” comes from a routine. Change it in Settings → Routines.`);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && it.type === "event" && it.id && setEditing(it.id)}
+            >
               <span className="dp-time">{it.time ?? "anytime"}</span>
               <span className="dp-main">
                 <span className="dp-title">
@@ -61,7 +78,8 @@ export function DayPlanPanel({
                 <span className="dp-meta">
                   {it.duration_minutes ? <span>⌛ {fmtMinutes(it.duration_minutes)}</span> : null}
                   {it.label_name && it.color ? <LabelChip name={it.label_name} color={it.color} /> : null}
-                  {it.type === "routine" || it.routine_id ? <span title="Routine">🔁</span> : null}
+                  {it.type === "routine" ? <span title="Routine">🔁</span> : null}
+                  {it.on_board ? <span title="Also a task on the board">☑ on board</span> : null}
                   {it.link && (
                     <a className="join-btn" href={it.link} target="_blank" rel="noopener noreferrer">
                       ▶ {joinText(it.link)}
@@ -78,79 +96,28 @@ export function DayPlanPanel({
           ))}
         </ul>
       )}
-      <AddPlanItem day={day} onAdded={onChanged} />
+      {hint && (
+        <p className="hint" onClick={() => setHint("")}>
+          {hint} ✕
+        </p>
+      )}
+      {adding ? (
+        <EventForm
+          initial={blank}
+          submitText={`Add to ${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`}
+          onCancel={() => setAdding(false)}
+          onSubmit={async (e) => {
+            await api.addEvent(e);
+            setAdding(false);
+            onChanged();
+          }}
+        />
+      ) : (
+        <button className="ghost small" onClick={() => setAdding(true)} data-testid="plan-add">
+          + Add event
+        </button>
+      )}
+      {editing && <EventModal eventId={editing} onClose={() => setEditing(null)} onChanged={onChanged} />}
     </section>
-  );
-}
-
-function AddPlanItem({ day, onAdded }: { day: string; onAdded: () => void }) {
-  const { labels } = useLabels();
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState("");
-  const [time, setTime] = useState("");
-  const [length, setLength] = useState("");
-  const [labelId, setLabelId] = useState<number | null>(null);
-  const [link, setLink] = useState("");
-  const [location, setLocation] = useState("");
-  const [error, setError] = useState("");
-
-  if (!open)
-    return (
-      <button className="ghost small" onClick={() => setOpen(true)} data-testid="plan-add">
-        + Add item
-      </button>
-    );
-
-  const reset = () => {
-    setTitle("");
-    setTime("");
-    setLength("");
-    setLink("");
-    setLocation("");
-    setError("");
-  };
-  const minutes = parseInt(length, 10);
-  return (
-    <form
-      className="plan-form"
-      data-testid="plan-form"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!title.trim()) return;
-        if (link.trim() && !isHttpLink(link)) return setError("The link must start with http:// or https://");
-        try {
-          await api.addDayCard(day, {
-            title: title.trim(),
-            time: time || null,
-            duration_minutes: minutes >= 1 ? Math.min(minutes, 1440) : null,
-            label_id: labelId,
-            link: link.trim() || null,
-            location: location.trim() || null,
-          });
-          reset();
-          onAdded();
-        } catch (err) {
-          setError(String((err as Error).message));
-        }
-      }}
-    >
-      <input autoFocus placeholder="What? e.g. Interview with Acme" value={title} maxLength={500} onChange={(e) => setTitle(e.target.value)} aria-label="Item title" />
-      <div className="row">
-        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Item time" />
-        <input type="number" min={1} max={1440} placeholder="min" value={length} onChange={(e) => setLength(e.target.value)} aria-label="Item length" />
-      </div>
-      <LabelPicker labels={labels} value={labelId} onChange={setLabelId} />
-      <input type="url" placeholder="Meeting link (optional)" value={link} onChange={(e) => setLink(e.target.value)} aria-label="Item link" />
-      <input placeholder="Location (optional)" value={location} maxLength={300} onChange={(e) => setLocation(e.target.value)} aria-label="Item location" />
-      {error && <p className="error">{error}</p>}
-      <div className="row">
-        <button className="primary" type="submit" disabled={!title.trim()}>
-          Add to {parseIso(day).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
-        </button>
-        <button className="ghost" type="button" onClick={() => (reset(), setOpen(false))}>
-          Cancel
-        </button>
-      </div>
-    </form>
   );
 }

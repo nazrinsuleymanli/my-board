@@ -101,7 +101,7 @@ Key olmadan da işləyir: əvvəlcə favourite-lərin, sonra öz vlog-ların gö
 | **🌅 Halaldır sənə** | Səhər dünənki **real** uğurların göstərilir: bitirdiyin işlər, moment-lər, "özüm haqqında" yazdığın bir cümlə. Ümumi tərifləri beyin qəbul etmir, öz sübutlarına isə inanır. |
 | **🌙 Ritual** | Axşam bu gün şükür etdiyin 3 şeyi, özündə bəyəndiyin 1 şeyi və sabah üçün 1 əsas işi yazırsan. Sabahın işi avtomatik sabahın board-unda ən yuxarıda olur. Sonra şükür duan göstərilir. |
 | **🔥 Streak** | Gün iki halda sayılır: işlərin yarısını bitirmisənsə, **və ya** axşam ritualını etmisənsə. Belə ki, ağır bir gündə də şükür yazsan, streak-in qırılmır. |
-| **📔 Uğurlar dəftəri** | Yazdığın bütün yaxşı şeylər burada toplanır, çətin günlərdə oxumaq üçündür. "Özüm haqqında" cümlələrini və duanı da burada dəyişirsən. |
+| **📔 Uğurlar dəftəri** | Yazdığın bütün yaxşı şeylər burada toplanır, çətin günlərdə oxumaq üçündür. Yuxarıda fokus saatların görünür: bu həftə, bu ay, ümumi, son 7/30 günün qrafiki, label-lərə görə saatlar və kiçik qələbələr (ən yaxşı gün, ən uzun sessiya). Yalnız etdiklərin göstərilir, çatmayanlar heç vaxt qırmızı olmur. "Özüm haqqında" cümlələrini və duanı da burada dəyişirsən. |
 
 ## Testlər
 

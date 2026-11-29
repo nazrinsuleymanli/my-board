@@ -60,13 +60,28 @@ export type Halal = {
   done: string[];
   moments: { card: string; url: string; video?: boolean }[];
   proud: string;
+  focus_seconds: number;
   gratitude: string[];
   affirmation: string | null;
   streak: Streak;
   line: string;
 };
 export type Reflection = { day: string; gratitude: string[]; proud: string; tomorrow_task: string; done: boolean };
-export type Win = Reflection & { finished: string[] };
+export type Win = Reflection & { finished: string[]; focus_seconds: number; sessions: number };
+export type FocusStats = {
+  day: string;
+  totals: { week: number; month: number; all_time: number };
+  days: { day: string; seconds: number; sessions: number; goal_minutes: number | null }[];
+  labels: { label_id: number | null; name: string; color: string | null; seconds: number }[];
+  wins: {
+    best_day: { day: string; seconds: number } | null;
+    longest_session: { day: string; seconds: number; card_title: string } | null;
+    days_focused: number;
+    sessions: number;
+    first_day: string | null;
+    record: { day: string; seconds: number; best_ever: boolean; since: string | null } | null;
+  };
+};
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -207,6 +222,7 @@ export const api = {
   saveReflection: (day: string, r: Pick<Reflection, "gratitude" | "proud" | "tomorrow_task">) =>
     req<Reflection>("PUT", `/api/reflections/${day}`, r),
   wins: () => req<Win[]>("GET", "/api/wins"),
+  focusStats: (day: string, days: number) => req<FocusStats>("GET", `/api/stats/focus?day=${day}&days=${days}`),
   affirmations: () => req<{ id: number; text: string }[]>("GET", "/api/affirmations"),
   addAffirmation: (text: string) => req<{ id: number; text: string }[]>("POST", "/api/affirmations", { text }),
   deleteAffirmation: (id: number) => req<void>("DELETE", `/api/affirmations/${id}`),

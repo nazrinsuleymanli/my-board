@@ -1,16 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApp } from "../App";
-import { api, Halal, parseIso, todayIso, Win } from "../api";
+import { api, Halal, todayIso, Win } from "../api";
+import { azDate, fmtAz } from "../az";
+import { FocusStats } from "../components/FocusStats";
 import { Particles, Scene } from "../components/Scenes";
 
-const AZ_MONTHS = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "İyun", "İyul", "Avqust", "Sentyabr", "Oktyabr", "Noyabr", "Dekabr"];
-const AZ_DAYS = ["Bazar", "Bazar ertəsi", "Çərşənbə axşamı", "Çərşənbə", "Cümə axşamı", "Cümə", "Şənbə"];
-// Browsers often ship without Azerbaijani date names, so format by hand.
-const azDate = (s: string) => {
-  const d = parseIso(s);
-  return `${d.getDate()} ${AZ_MONTHS[d.getMonth()]}, ${AZ_DAYS[d.getDay()]}`;
-};
 
 /** 🌅 Morning block: real evidence from yesterday + one sentence in her own words. */
 export function HalalCard({ day }: { day: string }) {
@@ -19,7 +14,7 @@ export function HalalCard({ day }: { day: string }) {
     api.halal(day).then(setH).catch(() => undefined);
   }, [day]);
   if (!h) return null;
-  const empty = !h.done.length && !h.proud && !h.moments.length;
+  const empty = !h.done.length && !h.proud && !h.moments.length && h.focus_seconds < 60;
   return (
     <section className="halal" data-testid="halal">
       <div className="halal-head">
@@ -30,6 +25,11 @@ export function HalalCard({ day }: { day: string }) {
         <p className="halal-soft">Dünən sakit bir gün idi — bu da olur. Dincəlmək də irəliləməyin bir hissəsidir. Bu gün təzə səhifədir. 🌱</p>
       ) : (
         <>
+          {h.focus_seconds >= 60 && (
+            <p className="halal-focus" data-testid="halal-focus">
+              ⏱ Dünən <strong>{fmtAz(h.focus_seconds)}</strong> fokus etdin
+            </p>
+          )}
           {h.done.length > 0 && (
             <div className="halal-block">
               <p className="halal-label">Dünən bitirdiyin {h.done.length} iş</p>
@@ -190,6 +190,7 @@ export function WinsPage() {
       <header className="page-head">
         <h1>Uğurlar dəftəri 📔</h1>
       </header>
+      <FocusStats />
       <div className="wins-layout">
         <div className="wins-list">
           {wins?.length === 0 && (
@@ -202,6 +203,11 @@ export function WinsPage() {
               {w.gratitude.length > 0 && (
                 <p className="win-grat">
                   🤲 {w.gratitude.join(" · ")}
+                </p>
+              )}
+              {w.focus_seconds >= 60 && (
+                <p className="win-focus">
+                  ⏱ {fmtAz(w.focus_seconds)} fokus · {w.sessions} sessiya
                 </p>
               )}
               {w.finished.length > 0 && (

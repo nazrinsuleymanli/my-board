@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from .boards import get_or_create_daily
 from .db import get_db
 from .labels import label_for_color
+from .stats import fmt_az, worked_by_day
 from .models import Affirmation, AppSetting, Board, BoardList, Card, Reflection
 
 router = APIRouter(prefix="/api")
@@ -146,6 +147,9 @@ def halal_line(db: Session, day: date) -> str:
         parts.append(f"Dünən {n} iş bitirdin")
     elif (r := db.get(Reflection, y)) and r.proud.strip():
         parts.append(f"Dünən: {r.proud.strip()[:60]}")
+    focus = worked_by_day(db, y, y).get(y)
+    if focus and focus["seconds"] >= 60:
+        parts.append(f"⏱ {fmt_az(focus['seconds'])} fokus")
     if s >= 2:
         parts.append(f"🔥 {s} gün ardıcıl")
     return " · ".join(parts)
@@ -165,6 +169,7 @@ def halal(day: date, db: Session = Depends(get_db)):
         "done": [c.title for c in _done_cards(db, y)],
         "moments": _moments(db, y),
         "proud": yr.proud if yr else "",
+        "focus_seconds": worked_by_day(db, y, y).get(y, {"seconds": 0})["seconds"],
         "gratitude": [g for g in (json.loads(yr.gratitude) if yr else []) if g.strip()],
         "affirmation": affs[day.toordinal() % len(affs)].text if affs else None,
         "streak": streak(db, day),
@@ -218,14 +223,23 @@ def put_reflection(day: date, body: ReflectionIn, db: Session = Depends(get_db))
 
 @router.get("/wins")
 def wins(limit: int = 60, db: Session = Depends(get_db)):
-    """📔 Uğurlar dəftəri: everything good she wrote, newest first, with that day's finished tasks."""
-    rows = db.scalars(select(Reflection).order_by(Reflection.day.desc()).limit(limit)).all()
+    """📔 Uğurlar dəftəri: everything good she wrote, newest first, with that day's finished tasks.
+    A day is in the list if the evening ritual was done OR there was focus time (a 4-hour study day
+    without a ritual is still a win)."""
+    refl = {r.day: r for r in db.scalars(select(Reflection))}  # one person's diary: small
+    focus = worked_by_day(db, None, date.max)
+    days = {d for d, r in refl.items() if reflection_out(r, d)["done"]} | {d for d, v in focus.items() if v["seconds"] >= 60}
     out = []
-    for r in rows:
-        ro = reflection_out(r, r.day)
-        if not ro["done"]:
-            continue
-        out.append({**ro, "gratitude": [g for g in ro["gratitude"] if g], "finished": [c.title for c in _done_cards(db, r.day)]})
+    for d in sorted(days, reverse=True)[:limit]:
+        ro = reflection_out(refl.get(d), d)
+        f = focus.get(d, {"seconds": 0, "sessions": 0})
+        out.append({
+            **ro,
+            "gratitude": [g for g in ro["gratitude"] if g],
+            "finished": [c.title for c in _done_cards(db, d)],
+            "focus_seconds": f["seconds"],
+            "sessions": f["sessions"],
+        })
     return out
 
 

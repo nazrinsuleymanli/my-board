@@ -639,6 +639,9 @@ button.chip:hover {
   overflow: hidden;
   touch-action: manipulation;
   transition: box-shadow 0.15s;
+  /* never squeeze a card to fit the column: with overflow:hidden a flex item may shrink below its
+     content, which cut titles off when a column had many cards (#28). The list scrolls instead. */
+  flex-shrink: 0;
 }
 .card:hover {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent), var(--shadow);

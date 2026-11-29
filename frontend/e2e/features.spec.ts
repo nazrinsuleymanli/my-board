@@ -132,3 +132,15 @@ test("day focus: set goal + not-today chips, copy them to the next day", async (
   await expect(page.getByTestId("focus-goal")).toHaveText("🎯 Study · goal 4h");
   expect((await (await request.get(`/api/days/${next}/focus`)).json()).avoid).toEqual(["YouTube", "Instagram"]);
 });
+
+test("cards are never squeezed: a full column scrolls and every title shows fully (#28)", async ({ page, request }) => {
+  await quietMorning(request);
+  const b = await (await request.get(`/api/days/${todayPrague()}/board`)).json();
+  for (let i = 0; i < 14; i++)
+    await request.post(`/api/lists/${b.lists[0].id}/cards`, { data: { title: `Squeeze test ${i}: a long title that wraps onto a second line for sure` } });
+  await page.goto("/");
+  const cards = page.getByTestId("column-To Do").locator(".card");
+  await expect(cards.first()).toBeVisible();
+  const clipped = await cards.evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1).length);
+  expect(clipped).toBe(0);
+});

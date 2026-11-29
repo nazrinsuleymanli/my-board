@@ -41,17 +41,23 @@ jobs:
           chmod 644 ~/.ssh/known_hosts
 
       - name: Deploy on the VM
+        shell: bash
         env:
           VM_HOST: ${{ secrets.VM_HOST }}
           VM_USER: ${{ secrets.VM_USER }}
           SHA: ${{ github.sha }}
         run: |
-          ssh -i ~/.ssh/deploy_key \
+          set -o pipefail
+          (ssh -i ~/.ssh/deploy_key \
               -o IdentitiesOnly=yes \
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile=~/.ssh/known_hosts \
               -o ServerAliveInterval=30 \
               "$VM_USER@$VM_HOST" "EXPECTED_SHA=$SHA bash -s" <<'REMOTE'
+          # The script arrives on stdin (bash -s). Everything is inside deploy(), which only runs on the
+          # last line, after bash has read the whole script. Otherwise a command that reads stdin
+          # (docker compose exec does) swallows the rest of the script and the run "succeeds" early.
+          deploy() {
           set -euo pipefail
           cd ~/myboard
 
@@ -60,9 +66,9 @@ jobs:
           stamp=$(date -u +%Y%m%d-%H%M%S)
           if docker compose ps --status running --services | grep -qx myboard; then
             # SQLite online backup: consistent even while the app is writing (WAL mode)
-            docker compose exec -T myboard python -c "import sqlite3; s=sqlite3.connect('/data/app.db'); d=sqlite3.connect('/data/predeploy.db'); s.backup(d); d.close(); s.close()"
-            docker compose cp myboard:/data/predeploy.db ~/myboard-backups/app-$stamp.db
-            docker compose exec -T myboard rm -f /data/predeploy.db
+            docker compose exec -T myboard python -c "import sqlite3; s=sqlite3.connect('/data/app.db'); d=sqlite3.connect('/data/predeploy.db'); s.backup(d); d.close(); s.close()" < /dev/null
+            docker compose cp myboard:/data/predeploy.db ~/myboard-backups/app-$stamp.db < /dev/null
+            docker compose exec -T myboard rm -f /data/predeploy.db < /dev/null
             echo "saved ~/myboard-backups/app-$stamp.db"
             # keep the 10 newest backups
             ls -1t ~/myboard-backups/app-*.db | tail -n +11 | xargs -r rm -f
@@ -77,7 +83,7 @@ jobs:
           echo "now at $(git rev-parse --short HEAD) (expected ${EXPECTED_SHA:0:7})"
 
           echo "== 3/5 Build and restart =="
-          docker compose up -d --build
+          docker compose up -d --build < /dev/null
 
           echo "== 4/5 Health check =="
           for i in $(seq 1 30); do
@@ -87,16 +93,21 @@ jobs:
             fi
             if [ "$i" = 30 ]; then
               echo "app did not become healthy; last logs:"
-              docker compose logs --tail 80 myboard
+              docker compose logs --tail 80 myboard < /dev/null
               exit 1
             fi
             sleep 2
           done
 
           echo "== 5/5 Clean up old images =="
-          docker image prune -f
-          docker compose ps
+          docker image prune -f < /dev/null
+          docker compose ps < /dev/null
+          echo "DEPLOY FINISHED at $(git rev-parse --short HEAD)"
+          }
+          deploy
           REMOTE
+          ) | tee deploy.log
+          grep -q "^DEPLOY FINISHED" deploy.log || { echo "::error::The VM script stopped before the end"; exit 1; }
 
       - name: Remove the key from the runner
         if: always()

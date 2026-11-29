@@ -1,5 +1,6 @@
 """Calendar (monthly view), special days, per-day mood state, month settings."""
 import calendar
+import json
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .db import get_db
-from .models import Board, BoardList, Card, DayState, MonthSetting, SpecialDay
+from .models import Board, BoardList, Card, DayFocus, DayState, MonthSetting, SpecialDay
 
 router = APIRouter(prefix="/api")
 
@@ -209,3 +210,69 @@ def today_info(day: date, db: Session = Depends(get_db)):
         # first week of a month with nothing planned yet -> nudge to fill in special days
         "month_needs_specials": day.day <= 7 and not month_specials,
     }
+
+
+# ---------- day focus: main goal + "not today" ----------
+
+MAX_AVOID = 10
+
+
+def focus_out(f: DayFocus | None, day: date) -> dict:
+    return {
+        "day": day.isoformat(),
+        "goal": f.goal if f else "",
+        "goal_minutes": f.goal_minutes if f else None,
+        "avoid": json.loads(f.avoid) if f else [],
+    }
+
+
+def _previous_focus(db: Session, day: date) -> DayFocus | None:
+    """The latest earlier day with a focus (not only yesterday: a skipped day shouldn't lose it)."""
+    return db.scalar(select(DayFocus).where(DayFocus.day < day).order_by(DayFocus.day.desc()).limit(1))
+
+
+class FocusIn(BaseModel):
+    goal: str = Field("", max_length=200)
+    goal_minutes: int | None = Field(None, ge=1, le=24 * 60)
+    avoid: list[str] = Field(default_factory=list)
+
+
+@router.get("/days/{day}/focus")
+def get_focus(day: date, db: Session = Depends(get_db)):
+    prev = _previous_focus(db, day)
+    return {**focus_out(db.get(DayFocus, day), day), "previous": focus_out(prev, prev.day) if prev else None}
+
+
+@router.put("/days/{day}/focus")
+def put_focus(day: date, body: FocusIn, db: Session = Depends(get_db)):
+    avoid: list[str] = []
+    for a in (x.strip() for x in body.avoid):
+        if a and a.lower() not in {x.lower() for x in avoid}:
+            avoid.append(a)
+    if len(avoid) > MAX_AVOID or any(len(a) > 40 for a in avoid):
+        raise HTTPException(422, f"At most {MAX_AVOID} 'not today' items, 40 characters each")
+    f = db.get(DayFocus, day)
+    goal = body.goal.strip()
+    if not goal and body.goal_minutes is None and not avoid:  # cleared: forget the day
+        if f:
+            db.delete(f)
+            db.commit()
+        return focus_out(None, day)
+    f = f or DayFocus(day=day)
+    f.goal, f.goal_minutes, f.avoid = goal, body.goal_minutes, json.dumps(avoid, ensure_ascii=False)
+    db.add(f)
+    db.commit()
+    return focus_out(f, day)
+
+
+@router.post("/days/{day}/focus/copy-previous")
+def copy_previous_focus(day: date, db: Session = Depends(get_db)):
+    """"Same as yesterday": copy the latest earlier focus into this day."""
+    prev = _previous_focus(db, day)
+    if not prev:
+        raise HTTPException(404, "No earlier day has a focus yet")
+    f = db.get(DayFocus, day) or DayFocus(day=day)
+    f.goal, f.goal_minutes, f.avoid = prev.goal, prev.goal_minutes, prev.avoid
+    db.add(f)
+    db.commit()
+    return focus_out(f, day)

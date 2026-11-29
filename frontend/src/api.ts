@@ -12,7 +12,9 @@ export type Card = {
   title: string;
   description: string;
   time: string | null;
-  label: string | null;
+  label: string | null; // color of the label
+  label_id: number | null;
+  label_name: string | null;
   position: number;
   carried_from: string | null;
   attachments: Attachment[];
@@ -98,6 +100,11 @@ const files = (list: File[] | FileList, field = "files") => {
   return fd;
 };
 
+type FocusFields = { day: string; goal: string; goal_minutes: number | null; avoid: string[] };
+export type DayFocus = FocusFields & { previous: FocusFields | null };
+
+export type Label = { id: number; name: string; color: string; position: number };
+
 export const api = {
   dailyBoard: (day: string, isToday: boolean) => req<Board>("GET", `/api/days/${day}/board?is_today=${isToday}`),
   board: (id: number) => req<Board>("GET", `/api/boards/${id}`),
@@ -112,10 +119,17 @@ export const api = {
   patchList: (id: number, patch: Partial<Pick<List, "title" | "is_done">>) => req<List>("PATCH", `/api/lists/${id}`, patch),
   deleteList: (id: number) => req<void>("DELETE", `/api/lists/${id}`),
 
-  addCard: (listId: number, title: string, extra: Partial<Pick<Card, "time" | "label" | "description">> = {}) =>
+  addCard: (listId: number, title: string, extra: Partial<Pick<Card, "time" | "label_id" | "description">> = {}) =>
     req<Card>("POST", `/api/lists/${listId}/cards`, { title, ...extra }),
-  patchCard: (id: number, patch: Partial<Pick<Card, "title" | "description" | "time" | "label">>) =>
+  patchCard: (id: number, patch: Partial<Pick<Card, "title" | "description" | "time" | "label_id">>) =>
     req<Card>("PATCH", `/api/cards/${id}`, patch),
+  focus: (day: string) => req<DayFocus>("GET", `/api/days/${day}/focus`),
+  putFocus: (day: string, f: Omit<FocusFields, "day">) => req<FocusFields>("PUT", `/api/days/${day}/focus`, f),
+  copyFocus: (day: string) => req<FocusFields>("POST", `/api/days/${day}/focus/copy-previous`),
+  labels: () => req<Label[]>("GET", "/api/labels"),
+  addLabel: (name: string, color: string) => req<Label>("POST", "/api/labels", { name, color }),
+  patchLabel: (id: number, patch: Partial<Pick<Label, "name" | "color">>) => req<Label>("PATCH", `/api/labels/${id}`, patch),
+  deleteLabel: (id: number) => req<void>("DELETE", `/api/labels/${id}`),
   deleteCard: (id: number) => req<void>("DELETE", `/api/cards/${id}`),
   moveCardToDay: (id: number, day: string) => req<Card>("POST", `/api/cards/${id}/move-to-day`, { day }),
   upload: (cardId: number, list: File[] | FileList) => req<Attachment[]>("POST", `/api/cards/${cardId}/attachments`, files(list)),

@@ -89,7 +89,7 @@ Key olmadan da işləyir: əvvəlcə favourite-lərin, sonra öz vlog-ların gö
 
 | | |
 |---|---|
-| **Today** | Hər gün üçün avtomatik board yaranır (To Do / In Progress / Done). Dünəndən qalan bitməmiş card-lar bu günə özü keçir və üstündə **↻ tarix** görünür. |
+| **Today** | Hər gün üçün avtomatik board yaranır (To Do / Done). Dünəndən qalan bitməmiş card-lar bu günə özü keçir və üstündə **↻ tarix** görünür. |
 | **Drag & drop** | Card-ları sütunlar arasında, sütunları isə header-indən tutub sürüşdür. Sıra avtomatik saxlanılır. |
 | **Card** | Vaxt, label, notes və istənilən fayl əlavə etmək olur (hər fayl 200MB-a qədər). "Move to tomorrow" card-ı sabaha keçirir. |
 | **📸 Moment** | Sağ aşağıdakı düymə ilə şəkil və ya qısa video çəkib "indi nə edirəm" yazırsan, saatı ilə birlikdə card kimi düşür. iPhone videoları avtomatik mp4-ə çevrilir. |

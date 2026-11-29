@@ -6,8 +6,8 @@ def daily(client, day, today=False):
 
 def test_daily_board_created_with_default_columns(client):
     b = daily(client, "2026-11-12", True)
-    assert [l["title"] for l in b["lists"]] == ["To Do", "In Progress", "Done"]
-    assert [l["is_done"] for l in b["lists"]] == [False, False, True]
+    assert [l["title"] for l in b["lists"]] == ["To Do", "Done"]
+    assert [l["is_done"] for l in b["lists"]] == [False, True]
     # same board on second call
     assert daily(client, "2026-11-12")["id"] == b["id"]
 
@@ -29,7 +29,8 @@ def test_card_crud_and_validation(client):
 
 def test_layout_moves_cards_and_columns(client):
     b = daily(client, "2026-11-12")
-    todo, prog, done = (l["id"] for l in b["lists"])
+    todo, done = (l["id"] for l in b["lists"])
+    prog = client.post(f"/api/boards/{b['id']}/lists", json={"title": "Later"}).json()["id"]
     ids = [client.post(f"/api/lists/{todo}/cards", json={"title": t}).json()["id"] for t in "ABC"]
     layout = {"lists": [
         {"id": done, "card_ids": [ids[2]]},
@@ -58,7 +59,9 @@ def test_layout_rejects_stale_payload(client):
 
 def test_carry_over_unfinished_cards_to_today(client):
     y = daily(client, "2026-11-10")
-    todo, prog, done = (l["id"] for l in y["lists"])
+    todo, done = (l["id"] for l in y["lists"])
+    # an old-style board that still has "In Progress": its cards must land in today's To Do
+    prog = client.post(f"/api/boards/{y['id']}/lists", json={"title": "In Progress"}).json()["id"]
     client.post(f"/api/lists/{todo}/cards", json={"title": "unfinished todo"})
     client.post(f"/api/lists/{prog}/cards", json={"title": "half done"})
     client.post(f"/api/lists/{done}/cards", json={"title": "finished"})
@@ -66,14 +69,14 @@ def test_carry_over_unfinished_cards_to_today(client):
     assert all(not l["cards"] for l in daily(client, "2026-11-20")["lists"])
     t = daily(client, "2026-11-12", today=True)
     titles = {l["title"]: [c["title"] for c in l["cards"]] for l in t["lists"]}
-    assert titles == {"To Do": ["unfinished todo"], "In Progress": ["half done"], "Done": []}
+    assert titles == {"To Do": ["unfinished todo", "half done"], "Done": []}
     assert t["lists"][0]["cards"][0]["carried_from"] == "2026-11-10"
     old = daily(client, "2026-11-10")
-    assert [c["title"] for c in old["lists"][2]["cards"]] == ["finished"]
+    assert [c["title"] for c in old["lists"][1]["cards"]] == ["finished"]
     assert old["lists"][0]["cards"] == []
     # only once per day
     t2 = daily(client, "2026-11-12", today=True)
-    assert len(t2["lists"][0]["cards"]) == 1
+    assert len(t2["lists"][0]["cards"]) == 2
 
 
 def test_board_viewed_earlier_still_gets_carry_over_when_it_becomes_today(client):

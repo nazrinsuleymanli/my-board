@@ -5,7 +5,7 @@ def test_special_days_and_calendar(client):
     assert client.post("/api/special-days", json={"day": "2026-11-30", "title": "x", "kind": "party"}).status_code == 422
     b = client.get("/api/days/2026-11-30/board").json()
     client.post(f"/api/lists/{b['lists'][0]['id']}/cards", json={"title": "a"})
-    client.post(f"/api/lists/{b['lists'][2]['id']}/cards", json={"title": "b"})
+    client.post(f"/api/lists/{b['lists'][-1]['id']}/cards", json={"title": "b"})
     client.put("/api/days/2026-11-30/state", json={"mood": "cozy"})
     cal = client.get("/api/calendar/2026-11").json()
     assert cal["days"]["2026-11-30"] == {"total": 2, "done": 1, "mood": "cozy", "ritual": False}
@@ -45,3 +45,31 @@ def test_month_needs_specials_nudge(client):
     assert not client.get("/api/today", params={"day": "2026-12-02"}).json()["month_needs_specials"]
     t = client.get("/api/today", params={"day": "2026-12-02"}).json()
     assert [u["title"] for u in t["upcoming"]] == ["Christmas market"]
+
+
+def test_day_focus_save_clean_and_clear(client):
+    empty = client.get("/api/days/2026-11-12/focus").json()
+    assert empty == {"day": "2026-11-12", "goal": "", "goal_minutes": None, "avoid": [], "previous": None}
+    r = client.put("/api/days/2026-11-12/focus", json={
+        "goal": " Study ", "goal_minutes": 240, "avoid": ["YouTube", " youtube ", "", "Instagram"],
+    })
+    assert r.json() == {"day": "2026-11-12", "goal": "Study", "goal_minutes": 240, "avoid": ["YouTube", "Instagram"]}
+    assert client.put("/api/days/2026-11-12/focus", json={"goal_minutes": 0}).status_code == 422
+    assert client.put("/api/days/2026-11-12/focus", json={"avoid": [str(i) for i in range(11)]}).status_code == 422
+    assert client.put("/api/days/2026-11-12/focus", json={"avoid": ["x" * 41]}).status_code == 422
+    # clearing everything removes the day's focus
+    client.put("/api/days/2026-11-12/focus", json={})
+    assert client.get("/api/days/2026-11-13/focus").json()["previous"] is None
+
+
+def test_day_focus_copy_from_latest_earlier_day(client):
+    assert client.post("/api/days/2026-11-12/focus/copy-previous").status_code == 404
+    client.put("/api/days/2026-11-09/focus", json={"goal": "old", "goal_minutes": 60})
+    client.put("/api/days/2026-11-10/focus", json={"goal": "Study", "goal_minutes": 240, "avoid": ["YouTube"]})
+    # 11th was skipped; the 12th still sees the 10th as "previous"
+    prev = client.get("/api/days/2026-11-12/focus").json()["previous"]
+    assert prev["day"] == "2026-11-10" and prev["goal"] == "Study"
+    r = client.post("/api/days/2026-11-12/focus/copy-previous")
+    assert r.json() == {"day": "2026-11-12", "goal": "Study", "goal_minutes": 240, "avoid": ["YouTube"]}
+    # a later day does not leak into an earlier one
+    assert client.get("/api/days/2026-11-10/focus").json()["previous"]["day"] == "2026-11-09"

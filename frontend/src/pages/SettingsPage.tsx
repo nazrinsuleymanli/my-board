@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../App";
 import { api, MorningSettings, todayIso } from "../api";
+import { LabelsPanel } from "../components/Labels";
 import { Scene } from "../components/Scenes";
 import { enablePush, isSubscribed, pushSupport } from "../push";
 import { THEMES, ThemeKey } from "../theme";
@@ -26,6 +27,7 @@ export function SettingsPage() {
         <h1>Settings</h1>
       </header>
 
+      <LabelsPanel />
       <MorningPanel />
       <SiriPanel />
 

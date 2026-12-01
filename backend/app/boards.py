@@ -1,8 +1,19 @@
-"""Boards, lists, cards, attachments, daily boards (with carry-over of unfinished cards)."""
+"""Boards, lists, cards, attachments, daily boards (with carry-over of unfinished cards).
+
+Custom boards have a type (`Board.mode`):
+- normal: To Do / In Progress / Done, like before.
+- checklist (e.g. Shopping): tick items off with a button, no Done column. A ticked item stays visible
+  (struck through) for the rest of that day and is hidden from the next day on. Open items simply stay,
+  so anything not bought today is still there tomorrow. Nothing ever closes by itself, and ticked items
+  are not "done tasks" (stats only count daily boards' Done columns).
+- collection (e.g. New words): cards never close; each shows the day it was added.
+"""
 import mimetypes
 import os
 import uuid
-from datetime import date
+from datetime import UTC, date
+from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -10,13 +21,14 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from .db import UPLOAD_DIR, get_db
 from .labels import check_label_id, label_for_color
 from .reminders import clean_link, clean_remind, effective_remind
 from .routines import apply_routines
-from .models import Attachment, Board, BoardList, Card
+from .models import Attachment, Board, BoardList, Card, utcnow
+from .push import get_setting
 from .video import make_poster, normalize_video
 
 router = APIRouter(prefix="/api")
@@ -24,6 +36,23 @@ router = APIRouter(prefix="/api")
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "200"))
 DEFAULT_LISTS = [("To Do", False), ("In Progress", False), ("Done", True)]  # custom boards
 DAILY_LISTS = [("To Do", False), ("Done", True)]  # day boards: a simple checklist, no "In Progress"
+MODE_LISTS = {"normal": DEFAULT_LISTS, "checklist": [("Items", False)], "collection": [("Items", False)]}
+Mode = Literal["normal", "checklist", "collection"]
+
+
+def _tz(db: Session | None) -> ZoneInfo:
+    return ZoneInfo(get_setting(db, "timezone")) if db else ZoneInfo("UTC")
+
+
+def local_today(db: Session | None) -> date:
+    return utcnow().replace(tzinfo=UTC).astimezone(_tz(db)).date()
+
+
+def visible_cards(b: Board, lst: BoardList, today: date) -> list[Card]:
+    """A checklist hides items ticked off before today; every other board shows every card."""
+    if b.mode != "checklist":
+        return list(lst.cards)
+    return [c for c in lst.cards if not c.checked_on or c.checked_on >= today]
 
 
 # ---------- serialization ----------
@@ -39,7 +68,8 @@ def attachment_out(a: Attachment) -> dict:
     }
 
 
-def card_out(c: Card) -> dict:
+def card_out(c: Card, tz: ZoneInfo | None = None) -> dict:
+    tz = tz or _tz(object_session(c))
     return {
         "id": c.id,
         "list_id": c.list_id,
@@ -56,23 +86,32 @@ def card_out(c: Card) -> dict:
         "label_name": c.label_ref.name if c.label_ref else None,
         "position": c.position,
         "carried_from": c.carried_from.isoformat() if c.carried_from else None,
+        "checked_on": c.checked_on.isoformat() if c.checked_on else None,
+        "added_on": c.created_at.replace(tzinfo=UTC).astimezone(tz).date().isoformat() if c.created_at else None,
         "attachments": [attachment_out(a) for a in c.attachments],
     }
 
 
 def board_out(b: Board) -> dict:
+    db = object_session(b)
+    tz, today = _tz(db), local_today(db)
+    shown = {l.id: visible_cards(b, l, today) for l in b.lists}
     return {
         "id": b.id,
         "title": b.title,
         "kind": b.kind,
+        "mode": b.mode or "normal",
+        "flashcards": bool(b.flashcards),
+        "label_id": b.label_id,
         "day": b.day.isoformat() if b.day else None,
+        "hidden_checked": sum(len(l.cards) - len(shown[l.id]) for l in b.lists),  # ticked off on earlier days
         "lists": [
             {
                 "id": l.id,
                 "title": l.title,
                 "position": l.position,
                 "is_done": l.is_done,
-                "cards": [card_out(c) for c in l.cards],
+                "cards": [card_out(c, tz) for c in shown[l.id]],
             }
             for l in b.lists
         ],
@@ -88,9 +127,9 @@ def _get(db: Session, model, id_: int):
     return obj
 
 
-def _new_board(db: Session, title: str, kind: str, day: date | None = None) -> Board:
-    b = Board(title=title, kind=kind, day=day)
-    for i, (t, done) in enumerate(DAILY_LISTS if kind == "daily" else DEFAULT_LISTS):
+def _new_board(db: Session, title: str, kind: str, day: date | None = None, mode: str = "normal") -> Board:
+    b = Board(title=title, kind=kind, day=day, mode=mode)
+    for i, (t, done) in enumerate(DAILY_LISTS if kind == "daily" else MODE_LISTS[mode]):
         b.lists.append(BoardList(title=t, position=i, is_done=done))
     db.add(b)
     db.flush()
@@ -140,6 +179,22 @@ def get_or_create_daily(db: Session, day: date, is_today: bool) -> Board:
 
 class TitleIn(BaseModel):
     title: str = Field(min_length=1, max_length=200)
+
+
+class BoardIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    mode: Mode = "normal"
+
+
+class BoardPatch(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    mode: Mode | None = None
+    flashcards: bool | None = None  # collection boards only: show it on the Learn page
+    label_id: int | None = None  # the board's own label, e.g. Learning or Research
+
+
+class CheckIn(BaseModel):
+    checked: bool
 
 
 class ListPatch(BaseModel):
@@ -194,12 +249,17 @@ def daily_board(day: date, is_today: bool = False, db: Session = Depends(get_db)
 @router.get("/boards")
 def list_boards(db: Session = Depends(get_db)):
     boards = db.scalars(select(Board).where(Board.kind == "custom").order_by(Board.created_at)).all()
-    return [{"id": b.id, "title": b.title, "card_count": sum(len(l.cards) for l in b.lists)} for b in boards]
+    today = local_today(db)
+    return [
+        {"id": b.id, "title": b.title, "mode": b.mode or "normal", "flashcards": bool(b.flashcards), "label_id": b.label_id,
+         "card_count": sum(len(visible_cards(b, l, today)) for l in b.lists)}
+        for b in boards
+    ]
 
 
 @router.post("/boards", status_code=201)
-def create_board(body: TitleIn, db: Session = Depends(get_db)):
-    b = _new_board(db, body.title.strip(), "custom")
+def create_board(body: BoardIn, db: Session = Depends(get_db)):
+    b = _new_board(db, body.title.strip(), "custom", mode=body.mode)
     db.commit()
     db.refresh(b)
     return board_out(b)
@@ -211,9 +271,21 @@ def get_board(board_id: int, db: Session = Depends(get_db)):
 
 
 @router.patch("/boards/{board_id}")
-def rename_board(board_id: int, body: TitleIn, db: Session = Depends(get_db)):
+def patch_board(board_id: int, body: BoardPatch, db: Session = Depends(get_db)):
+    """Rename, or change the type (e.g. turn an existing Shopping board into a checklist)."""
     b = _get(db, Board, board_id)
-    b.title = body.title.strip()
+    if body.title is not None:
+        b.title = body.title.strip()
+    if body.mode is not None and body.mode != b.mode:
+        if b.kind == "daily":
+            raise HTTPException(400, "Day boards have no type")
+        b.mode = body.mode
+    if body.flashcards is not None:
+        if body.flashcards and b.mode != "collection":
+            raise HTTPException(400, "Only Collection boards can be flashcard decks")
+        b.flashcards = body.flashcards
+    if "label_id" in body.model_fields_set:
+        b.label_id = check_label_id(db, body.label_id) if body.label_id is not None else None
     db.commit()
     return board_out(b)
 
@@ -233,7 +305,8 @@ def set_layout(board_id: int, body: LayoutIn, db: Session = Depends(get_db)):
     """Atomic re-order after a drag & drop: full list order + card order per list."""
     b = _get(db, Board, board_id)
     lists = {l.id: l for l in b.lists}
-    cards = {c.id: c for l in b.lists for c in l.cards}
+    today = local_today(db)
+    cards = {c.id: c for l in b.lists for c in visible_cards(b, l, today)}
     sent_lists = [x.id for x in body.lists]
     sent_cards = [cid for x in body.lists for cid in x.card_ids]
     if sorted(sent_lists) != sorted(lists) or sorted(sent_cards) != sorted(cards):
@@ -330,6 +403,18 @@ def patch_card(card_id: int, body: CardPatch, db: Session = Depends(get_db)):
         if k == "remind_minutes":
             v = clean_remind(v)
         setattr(c, k, v)
+    db.commit()
+    db.refresh(c)
+    return card_out(c)
+
+
+@router.post("/cards/{card_id}/check")
+def check_card(card_id: int, body: CheckIn, db: Session = Depends(get_db)):
+    """Checklist boards: tick an item off (struck through today, hidden from tomorrow) or untick it."""
+    c = _get(db, Card, card_id)
+    if c.board_list.board.mode != "checklist":
+        raise HTTPException(400, "Only checklist boards have ticks")
+    c.checked_on = local_today(db) if body.checked else None
     db.commit()
     db.refresh(c)
     return card_out(c)

@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import boards, days, events, labels, media, motivation, planner, push, reminders, ritual, routines, stats, timer
+from . import boards, days, events, labels, learn, media, motivation, planner, push, reminders, ritual, routines, stats, timer
 from .db import BACKGROUND_DIR, Base, VIDEO_DIR, engine
 
 Base.metadata.create_all(engine)
@@ -40,6 +40,15 @@ def _migrate():
             conn.execute(text("ALTER TABLE routines ADD COLUMN add_to_board BOOLEAN NOT NULL DEFAULT 1"))
         if "reminded_for" not in card_cols:
             conn.execute(text("ALTER TABLE cards ADD COLUMN reminded_for VARCHAR(16)"))
+        if "checked_on" not in card_cols:
+            conn.execute(text("ALTER TABLE cards ADD COLUMN checked_on DATE"))
+        board_cols = {c["name"] for c in inspect(engine).get_columns("boards")}
+        if "mode" not in board_cols:  # existing boards stay normal
+            conn.execute(text("ALTER TABLE boards ADD COLUMN mode VARCHAR(20) NOT NULL DEFAULT 'normal'"))
+        if "flashcards" not in board_cols:
+            conn.execute(text("ALTER TABLE boards ADD COLUMN flashcards BOOLEAN NOT NULL DEFAULT 0"))
+        if "label_id" not in board_cols:
+            conn.execute(text("ALTER TABLE boards ADD COLUMN label_id INTEGER REFERENCES labels(id) ON DELETE SET NULL"))
 
 
 _migrate()
@@ -67,6 +76,7 @@ app.include_router(stats.router)
 app.include_router(routines.router)
 app.include_router(planner.router)
 app.include_router(events.router)
+app.include_router(learn.router)
 
 
 @app.get("/api/health")

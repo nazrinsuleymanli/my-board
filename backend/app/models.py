@@ -17,6 +17,12 @@ class Board(Base):
     kind: Mapped[str] = mapped_column(String(20), default="custom")  # "daily" | "custom"
     day: Mapped[date | None] = mapped_column(Date, unique=True, nullable=True)  # only for daily boards
     carry_done: Mapped[bool] = mapped_column(Boolean, default=False)  # unfinished cards already pulled in
+    # custom boards only. "normal": columns + Done. "checklist" (e.g. Shopping): tick items off, open ones stay
+    # day after day, ticked ones hide the next day, never count as Done. "collection" (e.g. New words): never closes.
+    mode: Mapped[str] = mapped_column(String(20), default="normal")
+    flashcards: Mapped[bool] = mapped_column(Boolean, default=False)  # collection boards: a deck on the Learn page
+    label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="SET NULL"), nullable=True)
+    label_ref: Mapped["Label | None"] = relationship()
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     lists: Mapped[list["BoardList"]] = relationship(
         back_populates="board", cascade="all, delete-orphan", order_by="BoardList.position"
@@ -55,6 +61,7 @@ class Card(Base):
     label_ref: Mapped["Label | None"] = relationship()
     position: Mapped[int] = mapped_column(Integer, default=0)
     carried_from: Mapped[date | None] = mapped_column(Date, nullable=True)
+    checked_on: Mapped[date | None] = mapped_column(Date, nullable=True)  # checklist boards: day it was ticked off
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     board_list: Mapped[BoardList] = relationship(back_populates="cards")
     attachments: Mapped[list["Attachment"]] = relationship(

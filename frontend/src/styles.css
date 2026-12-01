@@ -706,6 +706,47 @@ button.chip:hover {
   color: var(--meta);
   margin-right: 6px;
 }
+/* checklist boards: a round tick at the left of each item */
+.card.has-tick {
+  padding-left: 42px;
+  position: relative;
+}
+.tick {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--meta);
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+.tick.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.mode-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mode-chip {
+  font-size: 13px;
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+.mode-chip.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
 .card-meta {
   display: flex;
   flex-wrap: wrap;
@@ -2078,6 +2119,30 @@ a.chip {
   flex: 1;
   min-width: 140px;
 }
+.board-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.board-list li,
+.board-add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.board-list li input,
+.board-add input {
+  flex: 1;
+  min-width: 160px;
+}
+.board-add .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
 .label-list .swatches,
 .label-add .swatches {
   margin-top: 0;
@@ -3185,4 +3250,158 @@ a.chip {
 }
 .dp-items li[role="button"]:hover {
   outline: 1px solid var(--border);
+}
+
+/* ---------- 📚 Learn: decks, weeks, flashcards (#44) ---------- */
+.deck-tile .label-chip {
+  align-self: flex-start;
+}
+.deck-settings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: -6px 0 14px;
+}
+.deck-settings .check-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.learn-add {
+  margin-top: 20px;
+}
+.weeks {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 760px;
+}
+.week {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+.week-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.week-toggle {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  text-align: left;
+  color: inherit;
+}
+.week-count {
+  color: var(--muted);
+  font-size: 14px;
+}
+.word-list {
+  margin: 10px 0 2px;
+  display: grid;
+  gap: 8px;
+}
+.word-list div {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 2fr;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.word-list dt {
+  font-weight: 600;
+}
+.word-list dd {
+  margin: 0;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.flash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: color-mix(in srgb, #000 70%, transparent);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 20px;
+}
+.flash-top,
+.flash-nav {
+  width: min(520px, 100%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+}
+.flash-top span:first-child {
+  flex: 1;
+}
+.flash-nav .hint {
+  flex: 1;
+  text-align: center;
+  color: #ddd;
+}
+.flashcard {
+  width: min(520px, 100%);
+  aspect-ratio: 3 / 2;
+  padding: 0;
+  border: 0;
+  background: none;
+  perspective: 1200px;
+  touch-action: pan-y;
+}
+.flash-inner {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-style: preserve-3d;
+}
+.flashcard.flipped .flash-inner {
+  transform: rotateY(180deg);
+}
+.flash-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  border-radius: 22px;
+  background: var(--card);
+  color: var(--card-text);
+  backface-visibility: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+  overflow-wrap: anywhere;
+}
+.flash-face.front {
+  font-family: var(--heading);
+  font-size: clamp(26px, 6vw, 40px);
+  font-weight: 600;
+}
+.flash-face.back {
+  transform: rotateY(180deg);
+  font-size: clamp(17px, 4vw, 22px);
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash-inner {
+    transition: none;
+  }
 }

@@ -26,14 +26,16 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api, Board as BoardT, Card, List } from "../api";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { api, Board as BoardT, BoardMode, Card, List } from "../api";
 import { CardFace } from "./CardFace";
 import { CardFocusButton } from "./FocusTimer";
 import { LabelPicker, useLabels } from "./Labels";
 
 const colKey = (id: number) => `c${id}`;
 const cardKey = (id: number) => `k${id}`;
+/** the board's type, for the cards deep inside the columns */
+const ModeCtx = createContext<{ mode: BoardMode; reload: () => void }>({ mode: "normal", reload: () => undefined });
 const isCol = (k: UniqueIdentifier | null | undefined) => typeof k === "string" && k.startsWith("c");
 const idOf = (k: UniqueIdentifier) => Number(String(k).slice(1));
 
@@ -160,6 +162,7 @@ export function Board({ board, onBoardChange, onOpenCard, reload }: Props) {
   const activeList = active && isCol(active) ? lists.find((l) => l.id === idOf(active)) : null;
 
   return (
+    <ModeCtx.Provider value={{ mode: board.mode ?? "normal", reload }}>
     <DndContext
       sensors={sensors}
       collisionDetection={collision}
@@ -188,7 +191,7 @@ export function Board({ board, onBoardChange, onOpenCard, reload }: Props) {
       <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" }}>
         {activeCard ? (
           <div className="card dragging-overlay">
-            <CardFace card={activeCard} done={false} />
+            <CardFace card={activeCard} done={false} mode={board.mode} />
           </div>
         ) : activeList ? (
           <div className="column dragging-overlay">
@@ -207,6 +210,7 @@ export function Board({ board, onBoardChange, onOpenCard, reload }: Props) {
         ) : null}
       </DragOverlay>
     </DndContext>
+    </ModeCtx.Provider>
   );
 }
 
@@ -311,6 +315,8 @@ function Column({ list, onOpenCard, reload }: { list: List; onOpenCard: (c: Card
 }
 
 function SortableCard({ card, done, onOpen }: { card: Card; done: boolean; onOpen: () => void }) {
+  const { mode, reload } = useContext(ModeCtx);
+  const checked = mode === "checklist" && !!card.checked_on;
   const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({
     id: cardKey(card.id),
     data: { type: "card" },
@@ -318,15 +324,31 @@ function SortableCard({ card, done, onOpen }: { card: Card; done: boolean; onOpe
   return (
     <div
       ref={setNodeRef}
-      className={`card ${isDragging ? "is-dragging" : ""} ${done ? "is-done" : ""}`}
+      className={`card ${isDragging ? "is-dragging" : ""} ${done || checked ? "is-done" : ""} ${mode === "checklist" ? "has-tick" : ""}`}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       data-testid={`card-${card.title}`}
       onClick={onOpen}
       {...attributes}
       {...listeners}
     >
-      <CardFace card={card} done={done} />
-      {!done && <CardFocusButton card={card} />}
+      {mode === "checklist" && (
+        <button
+          className={`tick ${checked ? "on" : ""}`}
+          role="checkbox"
+          aria-checked={checked}
+          aria-label={checked ? `Untick ${card.title}` : `Tick off ${card.title}`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={async (e) => {
+            e.stopPropagation();
+            await api.checkCard(card.id, !checked);
+            reload();
+          }}
+        >
+          {checked ? "✓" : ""}
+        </button>
+      )}
+      <CardFace card={card} done={done} mode={mode} />
+      {!done && mode === "normal" && <CardFocusButton card={card} />}
     </div>
   );
 }

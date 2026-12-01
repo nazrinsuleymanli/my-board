@@ -22,11 +22,42 @@ export type Card = {
   label_name: string | null;
   position: number;
   carried_from: string | null;
+  checked_on: string | null; // checklist boards: the day it was ticked off
+  added_on: string | null; // local day it was created
   attachments: Attachment[];
 };
 export type List = { id: number; title: string; position: number; is_done: boolean; cards: Card[] };
-export type Board = { id: number; title: string; kind: "daily" | "custom"; day: string | null; lists: List[] };
-export type BoardSummary = { id: number; title: string; card_count: number };
+/** normal: columns + Done · checklist: tick items off, open ones stay day after day · collection: never closes */
+export type BoardMode = "normal" | "checklist" | "collection";
+export type Board = {
+  id: number;
+  title: string;
+  kind: "daily" | "custom";
+  mode: BoardMode;
+  flashcards: boolean; // collection boards: a deck on the Learn page
+  label_id: number | null;
+  day: string | null;
+  hidden_checked: number; // checklist items ticked off on earlier days (not shown)
+  lists: List[];
+};
+export type BoardSummary = {
+  id: number;
+  title: string;
+  mode: BoardMode;
+  flashcards: boolean;
+  label_id: number | null;
+  card_count: number;
+};
+export type DeckLabel = { id: number; name: string; color: string };
+export type DeckSummary = { id: number; title: string; label: DeckLabel | null; total: number; this_week: number };
+export type DeckCard = { id: number; front: string; back: string; added_on: string };
+export type Deck = {
+  id: number;
+  title: string;
+  label: DeckLabel | null;
+  total: number;
+  weeks: { week_start: string; count: number; cards: DeckCard[] }[];
+};
 export type Mood = "motivated" | "hardday" | "cozy" | "dreamy";
 export type DayState = { day: string; mood: Mood | null; mood_asked: boolean; video_shown: boolean };
 export type Special = { id: number; day: string; title: string; kind: "event" | "motivation"; color: string };
@@ -215,8 +246,14 @@ export const api = {
   dailyBoard: (day: string, isToday: boolean) => req<Board>("GET", `/api/days/${day}/board?is_today=${isToday}`),
   board: (id: number) => req<Board>("GET", `/api/boards/${id}`),
   boards: () => req<BoardSummary[]>("GET", "/api/boards"),
-  createBoard: (title: string) => req<Board>("POST", "/api/boards", { title }),
+  createBoard: (title: string, mode: BoardMode = "normal") => req<Board>("POST", "/api/boards", { title, mode }),
   renameBoard: (id: number, title: string) => req<Board>("PATCH", `/api/boards/${id}`, { title }),
+  setBoardMode: (id: number, mode: BoardMode) => req<Board>("PATCH", `/api/boards/${id}`, { mode }),
+  patchBoard: (id: number, patch: { flashcards?: boolean; label_id?: number | null }) =>
+    req<Board>("PATCH", `/api/boards/${id}`, patch),
+  decks: () => req<DeckSummary[]>("GET", "/api/learn/decks"),
+  deck: (id: number) => req<Deck>("GET", `/api/learn/decks/${id}`),
+  checkCard: (id: number, checked: boolean) => req<Card>("POST", `/api/cards/${id}/check`, { checked }),
   deleteBoard: (id: number) => req<void>("DELETE", `/api/boards/${id}`),
   layout: (boardId: number, lists: { id: number; card_ids: number[] }[]) =>
     req<Board>("PUT", `/api/boards/${boardId}/layout`, { lists }),

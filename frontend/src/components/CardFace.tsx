@@ -1,4 +1,4 @@
-import { Card, parseIso } from "../api";
+import { BoardMode, Card, parseIso, todayIso } from "../api";
 import { fmtMinutes } from "./DayFocus";
 import { joinText, mapsUrl } from "../meeting";
 import { LabelChip } from "./Labels";
@@ -14,7 +14,13 @@ export const LABEL_COLORS: Record<string, string> = {
 
 const shortDate = (s: string) => parseIso(s).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
-export function CardFace({ card, done }: { card: Card; done: boolean }) {
+export const BOARD_MODES: { mode: BoardMode; icon: string; name: string; hint: string }[] = [
+  { mode: "normal", icon: "▦", name: "Normal", hint: "To Do, In Progress, Done" },
+  { mode: "checklist", icon: "☑", name: "Checklist", hint: "Tick items off. What's left stays for tomorrow" },
+  { mode: "collection", icon: "📚", name: "Collection", hint: "Never closes. Keep adding, e.g. new words" },
+];
+
+export function CardFace({ card, done, mode = "normal" }: { card: Card; done: boolean; mode?: BoardMode }) {
   const media = card.attachments.find((a) => a.content_type.startsWith("image/") || a.poster_url);
   const isVideo = !!media && !media.content_type.startsWith("image/");
   const files = card.attachments.length;
@@ -28,9 +34,23 @@ export function CardFace({ card, done }: { card: Card; done: boolean }) {
       )}
       {card.label && card.label_name && <LabelChip name={card.label_name} color={card.label} />}
       <div className="card-title">
-        {done && <span className="check">✓</span>}
+        {done && mode !== "checklist" && <span className="check">✓</span>}
         {card.title}
       </div>
+      {mode === "collection" && card.added_on && (
+        <div className="card-meta">
+          <span className="added" title="Added on">
+            ＋ {shortDate(card.added_on)}
+          </span>
+        </div>
+      )}
+      {mode === "checklist" && !card.checked_on && card.added_on && card.added_on < todayIso() && (
+        <div className="card-meta">
+          <span className="carried" title="Still open since this day">
+            ↻ since {shortDate(card.added_on)}
+          </span>
+        </div>
+      )}
       {(card.time || card.duration_minutes || card.routine_id || files > 0 || card.description || card.carried_from) && (
         <div className="card-meta">
           {(card.time || card.duration_minutes) && (

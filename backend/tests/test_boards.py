@@ -158,3 +158,71 @@ def test_daily_board_created_by_two_requests_at_once(client, monkeypatch):
     b = daily(client, "2026-11-20")
     monkeypatch.setattr(boards, "_new_board", original)
     assert daily(client, "2026-11-20")["id"] == b["id"]
+
+
+# ---------- #43 board types ----------
+
+def _at(monkeypatch, iso: str):
+    """Pretend 'now' is this UTC time (default timezone Europe/Prague)."""
+    from datetime import datetime
+    import app.boards as boards
+    import app.models as models
+    monkeypatch.setattr(boards, "utcnow", lambda: datetime.fromisoformat(iso))
+    monkeypatch.setattr(models, "utcnow", lambda: datetime.fromisoformat(iso))
+
+
+def test_board_types_on_create_and_existing_boards_stay_normal(client):
+    normal = client.post("/api/boards", json={"title": "Thesis"}).json()
+    assert normal["mode"] == "normal" and [l["title"] for l in normal["lists"]] == ["To Do", "In Progress", "Done"]
+    shop = client.post("/api/boards", json={"title": "Shopping", "mode": "checklist"}).json()
+    assert shop["mode"] == "checklist" and [(l["title"], l["is_done"]) for l in shop["lists"]] == [("Items", False)]
+    words = client.post("/api/boards", json={"title": "New words", "mode": "collection"}).json()
+    assert words["mode"] == "collection" and [l["title"] for l in words["lists"]] == ["Items"]
+    assert client.post("/api/boards", json={"title": "x", "mode": "weird"}).status_code == 422
+    assert {b["title"]: b["mode"] for b in client.get("/api/boards").json()} == {
+        "Thesis": "normal", "Shopping": "checklist", "New words": "collection"}
+
+
+def test_checklist_tick_strikes_today_hides_tomorrow_open_items_stay(client, monkeypatch):
+    _at(monkeypatch, "2026-12-01T09:00:00")
+    shop = client.post("/api/boards", json={"title": "Shopping", "mode": "checklist"}).json()
+    lid = shop["lists"][0]["id"]
+    milk = client.post(f"/api/lists/{lid}/cards", json={"title": "Milk"}).json()
+    notes = client.post(f"/api/lists/{lid}/cards", json={"title": "Sticky notes"}).json()
+
+    ticked = client.post(f"/api/cards/{milk['id']}/check", json={"checked": True}).json()
+    assert ticked["checked_on"] == "2026-12-01"
+    b = client.get(f"/api/boards/{shop['id']}").json()
+    assert [c["title"] for c in b["lists"][0]["cards"]] == ["Milk", "Sticky notes"]  # still visible today
+    assert b["hidden_checked"] == 0
+
+    _at(monkeypatch, "2026-12-02T07:00:00")  # next morning: milk is gone, sticky notes still to buy
+    b = client.get(f"/api/boards/{shop['id']}").json()
+    cards = b["lists"][0]["cards"]
+    assert [c["title"] for c in cards] == ["Sticky notes"] and cards[0]["checked_on"] is None
+    assert cards[0]["added_on"] == "2026-12-01"  # shown as "since Tue"
+    assert b["hidden_checked"] == 1
+    assert client.get("/api/boards").json()[0]["card_count"] == 1
+
+    # drag & drop still works with the hidden item on the board
+    r = client.put(f"/api/boards/{shop['id']}/layout", json={"lists": [{"id": lid, "card_ids": [notes["id"]]}]})
+    assert r.status_code == 200
+
+    # untick works the same day; ticks don't touch any Done column / day stats
+    client.post(f"/api/cards/{notes['id']}/check", json={"checked": True})
+    assert client.post(f"/api/cards/{notes['id']}/check", json={"checked": False}).json()["checked_on"] is None
+
+
+def test_ticks_only_on_checklists_and_type_can_change(client):
+    words = client.post("/api/boards", json={"title": "Words", "mode": "collection"}).json()
+    c = client.post(f"/api/lists/{words['lists'][0]['id']}/cards", json={"title": "serendipity"}).json()
+    assert c["added_on"] and c["checked_on"] is None
+    assert client.post(f"/api/cards/{c['id']}/check", json={"checked": True}).status_code == 400
+
+    old = client.post("/api/boards", json={"title": "Old shopping"}).json()  # made before board types
+    r = client.patch(f"/api/boards/{old['id']}", json={"mode": "checklist"}).json()
+    assert r["mode"] == "checklist" and r["title"] == "Old shopping"
+    assert client.patch(f"/api/boards/{old['id']}", json={"title": "Shopping"}).json()["mode"] == "checklist"
+    day = client.get("/api/days/2026-12-01/board").json()
+    assert day["mode"] == "normal"
+    assert client.patch(f"/api/boards/{day['id']}", json={"mode": "checklist"}).status_code == 400

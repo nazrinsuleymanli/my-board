@@ -40,6 +40,10 @@ def _migrate():
             conn.execute(text("ALTER TABLE routines ADD COLUMN add_to_board BOOLEAN NOT NULL DEFAULT 1"))
         if "reminded_for" not in card_cols:
             conn.execute(text("ALTER TABLE cards ADD COLUMN reminded_for VARCHAR(16)"))
+        if "checked_on" not in card_cols:
+            conn.execute(text("ALTER TABLE cards ADD COLUMN checked_on DATE"))
+        if "mode" not in {c["name"] for c in inspect(engine).get_columns("boards")}:  # existing boards stay normal
+            conn.execute(text("ALTER TABLE boards ADD COLUMN mode VARCHAR(20) NOT NULL DEFAULT 'normal'"))
 
 
 _migrate()

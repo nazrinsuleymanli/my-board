@@ -706,6 +706,47 @@ button.chip:hover {
   color: var(--meta);
   margin-right: 6px;
 }
+/* checklist boards: a round tick at the left of each item */
+.card.has-tick {
+  padding-left: 42px;
+  position: relative;
+}
+.tick {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--meta);
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+.tick.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.mode-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mode-chip {
+  font-size: 13px;
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+.mode-chip.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
 .card-meta {
   display: flex;
   flex-wrap: wrap;

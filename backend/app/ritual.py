@@ -232,13 +232,14 @@ def wins(limit: int = 60, db: Session = Depends(get_db)):
     out = []
     for d in sorted(days, reverse=True)[:limit]:
         ro = reflection_out(refl.get(d), d)
-        f = focus.get(d, {"seconds": 0, "sessions": 0})
+        f = focus.get(d, {"seconds": 0, "sessions": 0, "lengths": []})
         out.append({
             **ro,
             "gratitude": [g for g in ro["gratitude"] if g],
             "finished": [c.title for c in _done_cards(db, d)],
             "focus_seconds": f["seconds"],
             "sessions": f["sessions"],
+            "session_lengths": f["lengths"],
         })
     return out
 

@@ -2602,6 +2602,12 @@ a.chip {
   font-weight: 600;
   font-size: 14px;
 }
+.win-lengths,
+.db-lengths {
+  display: block;
+  font-weight: 400;
+  opacity: 0.75;
+}
 .halal-focus {
   margin: 0 0 12px;
   font-size: 16px;

@@ -8,6 +8,7 @@ from her own data. Only what was done is shown, never what was missing.
 - Done cards with a length (e.g. a 30-min meeting), unless that card had focus sessions:
   then the real session minutes already count, so the length is not added again.
 """
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query
@@ -43,17 +44,24 @@ def _done_card_time(db: Session, first: date | None, last: date) -> list[tuple[d
     return [(d, label_id, minutes * 60) for d, label_id, minutes in rows]
 
 
+def session_lengths(seconds: list[int]) -> list[dict]:
+    """[3000, 3000, 1200] -> [{"minutes": 50, "count": 2}, {"minutes": 20, "count": 1}] (longest first)."""
+    counts = Counter(round(s / 60) for s in seconds)
+    return [{"minutes": m, "count": n} for m, n in sorted(counts.items(), reverse=True)]
+
+
 def worked_by_day(db: Session, first: date | None, last: date) -> dict[date, dict]:
-    """{day: {"seconds": n, "sessions": n, "cards": n}} for days with any worked time (first=None: from the beginning)."""
-    out: dict[date, dict] = {}
-    for d, s, n in db.execute(
-        select(FocusSession.day, func.sum(FocusSession.actual_seconds), func.count(FocusSession.id))
-        .where(*_focus_filter(first, last))
-        .group_by(FocusSession.day)
-    ):
-        out[d] = {"seconds": int(s or 0), "sessions": int(n), "cards": 0}
+    """{day: {"seconds", "sessions", "cards", "lengths"}} for days with any worked time (first=None: from the beginning).
+    "lengths" groups that day's focus sessions by length, e.g. 3 x 50 min, 2 x 20 min."""
+    per_day: dict[date, list[int]] = defaultdict(list)
+    for d, s in db.execute(select(FocusSession.day, FocusSession.actual_seconds).where(*_focus_filter(first, last))):
+        per_day[d].append(int(s or 0))
+    out: dict[date, dict] = {
+        d: {"seconds": sum(secs), "sessions": len(secs), "cards": 0, "lengths": session_lengths(secs)}
+        for d, secs in per_day.items()
+    }
     for d, _, secs in _done_card_time(db, first, last):
-        e = out.setdefault(d, {"seconds": 0, "sessions": 0, "cards": 0})
+        e = out.setdefault(d, {"seconds": 0, "sessions": 0, "cards": 0, "lengths": []})
         e["seconds"] += secs
         e["cards"] += 1
     return out
@@ -114,7 +122,7 @@ def focus_stats(day: date, days: int = Query(7, ge=1, le=92), db: Session = Depe
     series = []
     for i in range(days):
         d = first + timedelta(days=i)
-        v = everything.get(d, {"seconds": 0, "sessions": 0, "cards": 0})
+        v = everything.get(d, {"seconds": 0, "sessions": 0, "cards": 0, "lengths": []})
         series.append({"day": d.isoformat(), **v, "goal_minutes": goals.get(d)})
 
     longest = db.scalar(

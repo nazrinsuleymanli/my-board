@@ -15,6 +15,10 @@ export const azShortDate = (s: string) => {
 };
 
 /** 3 saat 20 dəq */
+/** [{minutes: 50, count: 3}, {minutes: 20, count: 2}] -> "3 × 50 dəq, 2 × 20 dəq" */
+export const fmtLengths = (lengths: { minutes: number; count: number }[]) =>
+  lengths.map((l) => `${l.count} × ${fmtAz(l.minutes * 60)}`).join(", ");
+
 export const fmtAz = (seconds: number) => {
   const m = Math.floor(seconds / 60);
   const h = Math.floor(m / 60);

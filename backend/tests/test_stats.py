@@ -38,9 +38,10 @@ def test_days_series_with_goals_and_empty_days(client):
     client.put("/api/days/2026-11-10/focus", json={"goal": "Study", "goal_minutes": 240})
     s = stats(client, days=3)["days"]
     assert s == [
-        {"day": "2026-11-10", "seconds": 4500, "sessions": 2, "cards": 0, "goal_minutes": 240},
-        {"day": "2026-11-11", "seconds": 0, "sessions": 0, "cards": 0, "goal_minutes": None},
-        {"day": "2026-11-12", "seconds": 0, "sessions": 0, "cards": 0, "goal_minutes": None},
+        {"day": "2026-11-10", "seconds": 4500, "sessions": 2, "cards": 0, "goal_minutes": 240,
+         "lengths": [{"minutes": 50, "count": 1}, {"minutes": 25, "count": 1}]},
+        {"day": "2026-11-11", "seconds": 0, "sessions": 0, "cards": 0, "goal_minutes": None, "lengths": []},
+        {"day": "2026-11-12", "seconds": 0, "sessions": 0, "cards": 0, "goal_minutes": None, "lengths": []},
     ]
     assert len(stats(client, days=30)["days"]) == 30
     assert client.get("/api/stats/focus", params={"day": "2026-11-12", "days": 0}).status_code == 422
@@ -119,5 +120,23 @@ def test_done_cards_with_length_count_once(client):
     todo = client.get("/api/days/2026-11-12/board").json()["lists"][0]["id"]
     client.post(f"/api/lists/{todo}/cards", json={"title": "not done yet", "duration_minutes": 60})
     st = stats(client)
-    assert st["days"][-1] == {"day": "2026-11-12", "seconds": (30 + 50) * 60, "sessions": 1, "cards": 1, "goal_minutes": None}
+    assert st["days"][-1] == {"day": "2026-11-12", "seconds": (30 + 50) * 60, "sessions": 1, "cards": 1, "goal_minutes": None,
+                              "lengths": [{"minutes": 50, "count": 1}]}  # a Done card's length is not a session
     assert {l["name"]: l["seconds"] for l in st["labels"]} == {"Label-siz": 3000, "Work": 1800}
+
+
+def test_sessions_grouped_by_length_per_day(client):
+    """#47: not only the total, also what the sessions were: 3 x 50 min, 2 x 20 min."""
+    for m in (50, 20, 50, 20, 50):
+        add_session("2026-11-12", m)
+    add_session("2026-11-12", 10, kind="break")  # breaks are not sessions
+    with SessionLocal() as db:  # a stopped-early 49.6-min session rounds to 50
+        s = db.query(FocusSession).filter_by(day=date(2026, 11, 12), planned_seconds=50 * 60).first()
+        s.actual_seconds = 2976
+        db.commit()
+    day = stats(client)["days"][-1]
+    assert day["sessions"] == 5
+    assert day["lengths"] == [{"minutes": 50, "count": 3}, {"minutes": 20, "count": 2}]
+
+    win = client.get("/api/wins").json()[0]
+    assert win["session_lengths"] == [{"minutes": 50, "count": 3}, {"minutes": 20, "count": 2}]

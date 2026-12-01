@@ -512,8 +512,33 @@ def get_attachment(att_id: int, download: bool = False, db: Session = Depends(ge
     path = UPLOAD_DIR / a.stored_name
     if not path.exists():
         raise HTTPException(404, "File missing on disk")
+    # The content type comes from the uploader. An uploaded .html/.svg shown inline would run its
+    # scripts inside the app, so only harmless types open in the browser; everything else downloads.
+    inline = not download and _safe_inline(a.content_type)
     return FileResponse(path, media_type=a.content_type, filename=a.filename,
-                        content_disposition_type="attachment" if download else "inline")
+                        content_disposition_type="inline" if inline else "attachment",
+                        headers=_attachment_headers(a.content_type))
+
+
+SAFE_INLINE_PREFIXES = ("image/", "video/", "audio/")
+SAFE_INLINE_TYPES = {"application/pdf", "text/plain"}
+
+
+def _attachment_headers(content_type: str | None) -> dict[str, str]:
+    # nosniff: the browser must trust our content type, not guess "this looks like HTML".
+    headers = {"X-Content-Type-Options": "nosniff"}
+    # CSP sandbox: even if something renders, it can't run scripts or call the app's API.
+    # Not for PDFs: Chrome refuses to show a PDF in a sandboxed page (its viewer is isolated anyway).
+    if (content_type or "").split(";")[0].strip().lower() != "application/pdf":
+        headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'"
+    return headers
+
+
+def _safe_inline(content_type: str | None) -> bool:
+    t = (content_type or "").split(";")[0].strip().lower()
+    if "svg" in t or "xml" in t:  # SVG is an image but can carry scripts
+        return False
+    return t in SAFE_INLINE_TYPES or t.startswith(SAFE_INLINE_PREFIXES)
 
 
 @router.get("/attachments/{att_id}/poster")

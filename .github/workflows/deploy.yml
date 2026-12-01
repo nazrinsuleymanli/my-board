@@ -1,13 +1,16 @@
 # Deploy to the Azure VM after every merge into main (issue #32).
 #
-# The runner SSHes into the VM with a dedicated deploy key, then on the VM:
+# The runner joins the tailnet for this one run (issue #57), so the VM's SSH port does not have to be
+# open to the internet. Then it SSHes into the VM with a dedicated deploy key, and on the VM:
 #   back up the database -> git pull --ff-only -> docker compose up -d --build -> health check -> prune.
 #
 # Secrets (Settings -> Secrets and variables -> Actions):
-#   VM_HOST         the VM's address
-#   VM_USER         the SSH user (azureuser)
-#   VM_SSH_KEY      private key of the dedicated deploy key (~/.ssh/github_deploy)
-#   VM_KNOWN_HOSTS  the VM's host key line(s) from `ssh-keyscan`, so we only ever talk to the real VM
+#   TS_OAUTH_CLIENT_ID  Tailscale OAuth client (scope: auth_keys, tag: tag:ci)
+#   TS_OAUTH_SECRET     its secret
+#   VM_HOST             the VM's Tailscale IP (100.x.y.z), not its public IP
+#   VM_USER             the SSH user (azureuser)
+#   VM_SSH_KEY          private key of the dedicated deploy key (~/.ssh/github_deploy)
+#   VM_KNOWN_HOSTS      the VM's host key line(s) from `ssh-keyscan <VM_HOST>`, so we only ever talk to the real VM
 name: Deploy to Azure VM
 
 on:
@@ -29,6 +32,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30 # the VM is small; building the image can take a while
     steps:
+      - name: Check the Tailscale secrets exist
+        env:
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+        run: |
+          if [ -z "$TS_OAUTH_CLIENT_ID" ] || [ -z "$TS_OAUTH_SECRET" ]; then
+            echo "::error::Add the TS_OAUTH_CLIENT_ID and TS_OAUTH_SECRET secrets (see the top of deploy.yml)"
+            exit 1
+          fi
+
+      - name: Join the tailnet (temporary node, removed after the run)
+        # pinned to the v4.4.0 commit, so a moved tag can never run other code with our secrets
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
       - name: Set up SSH (deploy key + pinned host key)
         env:
           VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}

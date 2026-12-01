@@ -132,6 +132,27 @@ def test_attachments_any_type(client):
     assert len(card["attachments"]) == 2
 
 
+def test_risky_attachments_download_instead_of_running(client):
+    b = daily(client, "2026-11-12")
+    cid = client.post(f"/api/lists/{b['lists'][0]['id']}/cards", json={"title": "files"}).json()["id"]
+    files = [
+        ("files", ("page.html", b"<script>alert(1)</script>", "text/html")),
+        ("files", ("logo.svg", b"<svg onload='alert(1)'/>", "image/svg+xml")),
+        ("files", ("photo.png", b"\x89PNG fake", "image/png")),
+        ("files", ("notes.pdf", b"%PDF-1.4 fake", "application/pdf")),
+    ]
+    atts = client.post(f"/api/cards/{cid}/attachments", files=files).json()
+    html, svg, png, pdf = (client.get(a["url"]) for a in atts)
+    for r in (html, svg):
+        assert r.headers["content-disposition"].startswith("attachment")
+        assert "sandbox" in r.headers["content-security-policy"]
+    assert png.headers["content-disposition"].startswith("inline")
+    assert "sandbox" in png.headers["content-security-policy"]
+    assert pdf.headers["content-disposition"].startswith("inline")
+    assert "content-security-policy" not in pdf.headers
+    assert all(r.headers["x-content-type-options"] == "nosniff" for r in (html, svg, png, pdf))
+
+
 def test_late_additions_to_yesterday_still_carry_over(client):
     daily(client, "2026-11-12", today=True)
     y = daily(client, "2026-11-11")

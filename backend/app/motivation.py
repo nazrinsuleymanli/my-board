@@ -13,7 +13,7 @@ import re
 from collections import Counter
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -141,14 +141,22 @@ def _youtube_out(vid: str, title: str) -> dict:
     }
 
 
-def _pick_local(db: Session) -> dict | None:
-    vids = list_local_videos()
+def _pick_local(db: Session, rng=random, exclude: str | None = None) -> dict | None:
+    vids = [v for v in list_local_videos() if v["id"] != exclude]
     if not vids:
         return None
     last_seen = {s.video_id: s.seen_at for s in db.scalars(select(SeenVideo).where(SeenVideo.source == "local"))}
-    vids.sort(key=lambda v: (v["id"] in last_seen, last_seen.get(v["id"])))  # never-seen first, then oldest
-    v = vids[0]
+    fresh = [v for v in vids if v["id"] not in last_seen]
+    if fresh:  # never-seen vlogs first (a new upload shows up soon), random among them
+        v = rng.choice(fresh)
+    else:  # random among the older half, so the ones you just watched don't come straight back
+        vids.sort(key=lambda v: last_seen[v["id"]])
+        v = rng.choice(vids[: max(1, (len(vids) + 1) // 2)])
     _mark_seen(db, v["id"], "local", None, v["title"], None)
+    return _local_out(v)
+
+
+def _local_out(v: dict) -> dict:
     return {"source": "local", "id": v["id"], "title": v["title"], "video_url": v["url"]}
 
 
@@ -161,20 +169,22 @@ def _mark_seen(db: Session, vid, source, channel, title, keyword):
     db.commit()
 
 
-def pick_next(db: Session, rng: random.Random | None = None) -> dict:
+def pick_next(db: Session, rng: random.Random | None = None, exclude: str | None = None) -> dict:
+    """Next video. `exclude` is the one playing now: "Another one" must never return it."""
     rng = rng or random
     seed_ids = seeds(db)
     seen = set(db.scalars(select(SeenVideo.video_id)).all())
 
-    # 1) your seed videos first, in order, until watched
-    for vid in seed_ids:
-        if vid not in seen:
-            _mark_seen(db, vid, "youtube", None, "", None)
-            return _youtube_out(vid, "From your favourites")
+    # 1) your favourite videos first, in random order, until each was watched once
+    fresh_seeds = [v for v in seed_ids if v not in seen and v != exclude]
+    if fresh_seeds:
+        vid = rng.choice(fresh_seeds)
+        _mark_seen(db, vid, "youtube", None, "", None)
+        return _youtube_out(vid, "From your favourites")
 
     # 2) sometimes your own vlog
     if rng.random() < LOCAL_SHARE or not api_key():
-        local = _pick_local(db)
+        local = _pick_local(db, rng, exclude)
         if local:
             return local
 
@@ -182,10 +192,10 @@ def pick_next(db: Session, rng: random.Random | None = None) -> dict:
     if api_key():
         try:
             learn_from_seeds(db)
-            cands = db.scalars(select(CandidateVideo)).all()
+            cands = [c for c in db.scalars(select(CandidateVideo)).all() if c.video_id != exclude]
             if len(cands) < 3:
                 refill_candidates(db)
-                cands = db.scalars(select(CandidateVideo)).all()
+                cands = [c for c in db.scalars(select(CandidateVideo)).all() if c.video_id != exclude]
             if cands:
                 scored = sorted(
                     cands,
@@ -200,23 +210,65 @@ def pick_next(db: Session, rng: random.Random | None = None) -> dict:
         except Exception as e:  # network / quota problems must never break the morning
             print(f"[motivation] YouTube unavailable: {e}")
 
-    # 4) fallbacks: own vlog, else rewatch a liked / seed video
-    local = _pick_local(db)
+    # 4) fallbacks: own vlog, else rewatch a liked / seed video (never the one playing now)
+    local = _pick_local(db, rng, exclude)
     if local:
         return local
     liked = db.scalars(select(SeenVideo).where(SeenVideo.source == "youtube", SeenVideo.liked.is_not(False))).all()
-    pool = [s.video_id for s in liked] or seed_ids
-    if not pool:
-        raise HTTPException(404, "No motivation videos yet — add a YouTube link or upload a vlog in Settings")
-    vid = rng.choice(pool)
-    return _youtube_out(vid, "Again, because it worked")
+    pool = [v for v in dict.fromkeys([s.video_id for s in liked] + seed_ids) if v != exclude]
+    if pool:
+        vid = rng.choice(pool)
+        _mark_seen(db, vid, "youtube", None, "", None)
+        return _youtube_out(vid, "Again, because it worked")
+    if exclude:  # it is the only video there is: replay it rather than fail
+        return play_video(exclude, db)
+    raise HTTPException(404, "No motivation videos yet — add a YouTube link or upload a vlog in Settings")
+
+
+def library(db: Session) -> list[dict]:
+    """Every video you can pick yourself: favourites, liked recommendations, your vlogs."""
+    titles = {s.video_id: s.title for s in db.scalars(select(SeenVideo))}
+    liked = db.scalars(select(SeenVideo).where(SeenVideo.source == "youtube", SeenVideo.liked.is_(True))).all()
+    yt = list(dict.fromkeys(seeds(db) + [s.video_id for s in liked]))
+    out = [{**_youtube_out(v, titles.get(v) or f"Favourite {i}"), "thumb_url": f"https://i.ytimg.com/vi/{v}/mqdefault.jpg"}
+           for i, v in enumerate(yt, 1)]
+    out += [{**_local_out(v), "title": f"Vlog {i}", "thumb_url": None} for i, v in enumerate(list_local_videos(), 1)]
+    return out
+
+
+def play_video(video_id: str, db: Session) -> dict:
+    """You picked this one from the list: mark it watched (so 👍/👎 work) and return it."""
+    local = next((v for v in list_local_videos() if v["id"] == video_id), None)
+    if local:
+        _mark_seen(db, local["id"], "local", None, local["title"], None)
+        return _local_out(local)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        raise HTTPException(404, "Unknown video")
+    s = db.get(SeenVideo, video_id)
+    _mark_seen(db, video_id, "youtube", s.channel_id if s else None, s.title if s else "", s.keyword if s else None)
+    return _youtube_out(video_id, (s.title if s else "") or "From your list")
 
 
 # ---------- routes ----------
 
 @router.get("/next")
-def next_video(db: Session = Depends(get_db)):
-    return pick_next(db)
+def next_video(response: Response, exclude: str | None = None, db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"  # every call must give a fresh pick
+    return pick_next(db, exclude=exclude)
+
+
+@router.get("/library")
+def get_library(db: Session = Depends(get_db)):
+    return library(db)
+
+
+class PlayIn(BaseModel):
+    video_id: str
+
+
+@router.post("/play")
+def play(body: PlayIn, db: Session = Depends(get_db)):
+    return play_video(body.video_id, db)
 
 
 class FeedbackIn(BaseModel):

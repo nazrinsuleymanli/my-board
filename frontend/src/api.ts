@@ -50,6 +50,7 @@ export type Backgrounds = Record<string, Background[]>;
 export type Video =
   | { source: "youtube"; id: string; title: string; embed_url: string; watch_url: string }
   | { source: "local"; id: string; title: string; video_url: string };
+export type LibraryVideo = Video & { thumb_url: string | null };
 
 export type MorningSettings = {
   enabled: boolean;
@@ -98,6 +99,7 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const isForm = body instanceof FormData;
   const res = await fetch(url, {
     method,
+    cache: "no-store", // never reuse an old API answer (e.g. the same "next video" again)
     headers: body && !isForm ? { "Content-Type": "application/json" } : undefined,
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   });
@@ -268,7 +270,10 @@ export const api = {
   videos: () => req<{ id: string; url: string }[]>("GET", "/api/videos"),
   uploadVideo: (file: File) => req("POST", "/api/videos", files([file], "file")),
 
-  nextVideo: () => req<Video>("GET", "/api/motivation/next"),
+  nextVideo: (exclude?: string) =>
+    req<Video>("GET", `/api/motivation/next${exclude ? `?exclude=${encodeURIComponent(exclude)}` : ""}`),
+  videoLibrary: () => req<LibraryVideo[]>("GET", "/api/motivation/library"),
+  playVideo: (video_id: string) => req<Video>("POST", "/api/motivation/play", { video_id }),
   feedback: (video_id: string, liked: boolean) => req("POST", "/api/motivation/feedback", { video_id, liked }),
   seeds: () => req<{ id: string; watch_url: string }[]>("GET", "/api/motivation/seeds"),
   addSeed: (url: string) => req<{ id: string; watch_url: string }[]>("POST", "/api/motivation/seeds", { url }),

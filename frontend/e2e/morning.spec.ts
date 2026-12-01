@@ -29,3 +29,26 @@ test("service worker is served and registers (needed for push)", async ({ page, 
   await page.getByLabel("Morning time").fill("07:45");
   await expect.poll(async () => (await (await request.get("/api/settings/morning")).json()).time).toBe("07:45");
 });
+
+test("'Another one' always changes the video, and 'My videos' lets me pick any one (#45)", async ({ page, request }) => {
+  await quietMorning(request);
+  await page.goto("/morning");
+  const player = page.getByTestId("video-frame").locator("iframe, video");
+  await expect(player).toHaveCount(1);
+  let src = await player.getAttribute("src");
+  for (let i = 0; i < 5; i++) {
+    await page.getByRole("button", { name: "Another one" }).click();
+    await expect(player).toHaveCount(1);
+    await expect(player).not.toHaveAttribute("src", src!);
+    src = await player.getAttribute("src");
+  }
+
+  await page.getByRole("button", { name: "My videos" }).click();
+  const list = page.getByTestId("video-library");
+  await expect(list.getByRole("button").first()).toBeVisible();
+  const lib = await (await request.get("/api/motivation/library")).json();
+  const target = lib[lib.length - 1];
+  await list.getByRole("button", { name: `Play ${target.title}` }).click();
+  await expect(player).toHaveAttribute("src", target.source === "local" ? target.video_url : new RegExp(target.id));
+  await expect(list.getByRole("button", { name: `Play ${target.title}` })).toHaveClass(/on/);
+});

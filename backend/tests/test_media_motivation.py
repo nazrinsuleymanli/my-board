@@ -46,7 +46,7 @@ def test_local_videos_served_as_mp4(client):
 
 def test_without_api_key_seeds_first_then_own_vlogs(client):
     got = [client.get("/api/motivation/next").json() for _ in range(3)]
-    assert [g["id"] for g in got] == mot.DEFAULT_SEEDS
+    assert sorted(g["id"] for g in got) == sorted(mot.DEFAULT_SEEDS)  # random order, each once
     assert all(g["source"] == "youtube" and "youtube-nocookie.com/embed/" in g["embed_url"] for g in got)
     nxt = [client.get("/api/motivation/next").json() for _ in range(4)]
     assert [n["source"] for n in nxt] == ["local"] * 4
@@ -114,3 +114,40 @@ def test_youtube_failure_falls_back_to_vlog(client, monkeypatch):
         client.get("/api/motivation/next")
     r = client.get("/api/motivation/next")
     assert r.status_code == 200 and r.json()["source"] == "local"
+
+
+def test_another_one_never_repeats_the_current_video(client):
+    """#45: "Another one" kept showing the same vlog. With `exclude` it must always change."""
+    cur = client.get("/api/motivation/next").json()["id"]
+    for _ in range(40):  # through seeds, all vlogs and many repeats
+        r = client.get("/api/motivation/next", params={"exclude": cur})
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+        nxt = r.json()["id"]
+        assert nxt != cur
+        cur = nxt
+
+
+def test_only_one_video_is_replayed_not_an_error(client, monkeypatch):
+    monkeypatch.setattr(mot, "DEFAULT_SEEDS", [])
+    for p in VIDEO_DIR.glob("vlog_test[12].mp4"):
+        p.unlink()
+    first = client.get("/api/motivation/next").json()
+    assert first["id"] == "local:vlog_test0.mp4"
+    again = client.get("/api/motivation/next", params={"exclude": first["id"]})
+    assert again.status_code == 200 and again.json()["id"] == first["id"]
+
+
+def test_library_lists_favourites_and_vlogs_and_play_picks_one(client):
+    lib = client.get("/api/motivation/library").json()
+    yt = [v for v in lib if v["source"] == "youtube"]
+    local = [v for v in lib if v["source"] == "local"]
+    assert [v["id"] for v in yt] == mot.DEFAULT_SEEDS
+    assert all(v["thumb_url"].startswith("https://i.ytimg.com/vi/") for v in yt)
+    assert [v["title"] for v in local] == ["Vlog 1", "Vlog 2", "Vlog 3"]
+
+    picked = client.post("/api/motivation/play", json={"video_id": local[1]["id"]}).json()
+    assert picked["source"] == "local" and picked["video_url"] == local[1]["video_url"]
+    assert client.post("/api/motivation/feedback", json={"video_id": local[1]["id"], "liked": True}).status_code == 200
+    picked = client.post("/api/motivation/play", json={"video_id": yt[0]["id"]}).json()
+    assert picked["source"] == "youtube" and yt[0]["id"] in picked["embed_url"]
+    assert client.post("/api/motivation/play", json={"video_id": "../../etc"}).status_code == 404

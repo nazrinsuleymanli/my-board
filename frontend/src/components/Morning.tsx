@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, Mood, Video } from "../api";
+import { api, LibraryVideo, Mood, Video } from "../api";
 import { MOOD_KEYS, THEMES, ThemeKey } from "../theme";
 import { Modal } from "./Modal";
 import { Scene } from "./Scenes";
@@ -63,14 +63,22 @@ export function MotivationPlayer({ onDone, doneLabel = "Let’s go" }: { onDone:
   const [video, setVideo] = useState<Video | null>(null);
   const [error, setError] = useState("");
   const [voted, setVoted] = useState<boolean | null>(null);
+  const [library, setLibrary] = useState<LibraryVideo[] | null>(null);
+  const [showList, setShowList] = useState(false);
 
-  const load = () => {
+  const show = (p: Promise<Video>) => {
     setVideo(null);
     setVoted(null);
     setError("");
-    api.nextVideo().then(setVideo).catch((e) => setError(e.message));
+    p.then(setVideo).catch((e) => setError(e.message));
   };
-  useEffect(load, []);
+  // "Another one": the server must never hand back the video that is playing now
+  const another = () => show(api.nextVideo(video?.id));
+  const pick = (id: string) => show(api.playVideo(id));
+  useEffect(() => show(api.nextVideo()), []);
+  useEffect(() => {
+    if (showList && !library) api.videoLibrary().then(setLibrary).catch(() => setLibrary([]));
+  }, [showList, library]);
 
   const vote = (liked: boolean) => {
     if (!video) return;
@@ -100,8 +108,11 @@ export function MotivationPlayer({ onDone, doneLabel = "Let’s go" }: { onDone:
         <button className={`vote ${voted === false ? "on" : ""}`} aria-label="Not for me" onClick={() => vote(false)} disabled={!video}>
           👎
         </button>
-        <button className="ghost" onClick={load}>
+        <button className="ghost" onClick={another}>
           Another one
+        </button>
+        <button className={`ghost ${showList ? "on" : ""}`} onClick={() => setShowList((v) => !v)} aria-expanded={showList}>
+          My videos
         </button>
         {video?.source === "youtube" && (
           <a className="ghost small-link" href={video.watch_url} target="_blank" rel="noreferrer">
@@ -112,6 +123,27 @@ export function MotivationPlayer({ onDone, doneLabel = "Let’s go" }: { onDone:
           {doneLabel}
         </button>
       </div>
+      {showList && (
+        <div className="video-library" data-testid="video-library">
+          {!library && <span className="hint">Loading…</span>}
+          {library?.length === 0 && <span className="hint">No videos yet. Add some in Settings.</span>}
+          {library?.map((v) => (
+            <button
+              key={v.id}
+              className={`video-pick ${video?.id === v.id ? "on" : ""}`}
+              onClick={() => pick(v.id)}
+              aria-label={`Play ${v.title}`}
+            >
+              {v.thumb_url ? (
+                <img src={v.thumb_url} alt="" loading="lazy" />
+              ) : v.source === "local" ? (
+                <video src={`${v.video_url}#t=0.5`} preload="metadata" muted playsInline />
+              ) : null}
+              <span>{v.title}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </>
   );
 }

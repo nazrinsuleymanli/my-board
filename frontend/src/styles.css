@@ -1083,6 +1083,35 @@ button.chip:hover {
 .video-actions .primary {
   margin-left: auto;
 }
+.video-library {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.video-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  font-size: 12px;
+  text-align: center;
+}
+.video-pick img,
+.video-pick video {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+  border-radius: 9px;
+  background: #111;
+  pointer-events: none;
+}
+.video-pick.on {
+  outline: 2px solid var(--accent, #c77);
+}
 .vote {
   width: 42px;
   height: 42px;

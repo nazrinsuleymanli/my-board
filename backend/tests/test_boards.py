@@ -189,6 +189,13 @@ def test_checklist_tick_strikes_today_hides_tomorrow_open_items_stay(client, mon
     lid = shop["lists"][0]["id"]
     milk = client.post(f"/api/lists/{lid}/cards", json={"title": "Milk"}).json()
     notes = client.post(f"/api/lists/{lid}/cards", json={"title": "Sticky notes"}).json()
+    from datetime import datetime
+    from app.db import SessionLocal
+    from app.models import Card
+    with SessionLocal() as db:  # created_at's default can't be faked with _at: set it, so the test works on any date
+        for cid in (milk["id"], notes["id"]):
+            db.get(Card, cid).created_at = datetime(2026, 12, 1, 9)
+        db.commit()
 
     ticked = client.post(f"/api/cards/{milk['id']}/check", json={"checked": True}).json()
     assert ticked["checked_on"] == "2026-12-01"

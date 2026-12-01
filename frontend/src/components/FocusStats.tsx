@@ -3,7 +3,7 @@
  * A day under its goal looks exactly like any other day with time on it. */
 import { useEffect, useState } from "react";
 import { api, FocusStats as Stats, parseIso, todayIso } from "../api";
-import { AZ_DAYS_SHORT, azDate, azShortDate, fmtAz } from "../az";
+import { AZ_DAYS_SHORT, azDate, azShortDate, fmtAz, fmtLengths } from "../az";
 import { LABEL_COLORS } from "./CardFace";
 
 const RANGES = [7, 30] as const;
@@ -90,6 +90,8 @@ function DayBars({ days }: { days: Stats["days"] }) {
           {days.map((d) => {
             const pct = (d.seconds / top) * 100;
             const tip = `${azDate(d.day)}: ${d.seconds ? `${fmtAz(d.seconds)} · ${d.sessions} sessiya` : "fokus yoxdur"}${
+              d.lengths.length ? ` (${fmtLengths(d.lengths)})` : ""
+            }${
               d.goal_minutes ? ` · hədəf ${fmtAz(d.goal_minutes * 60)}` : ""
             }`;
             return (
@@ -103,6 +105,7 @@ function DayBars({ days }: { days: Stats["days"] }) {
                 <span className="db-tip" role="tooltip">
                   <strong>{azShortDate(d.day)}</strong>
                   {d.seconds ? `${fmtAz(d.seconds)} · ${d.sessions} sessiya` : "—"}
+                  {d.lengths.length > 0 && <span className="db-lengths">{fmtLengths(d.lengths)}</span>}
                   {d.goal_minutes ? <em>hədəf {fmtAz(d.goal_minutes * 60)}</em> : null}
                 </span>
               </div>
@@ -131,7 +134,10 @@ function DayBars({ days }: { days: Stats["days"] }) {
             <tr key={d.day}>
               <td>{azDate(d.day)}</td>
               <td>{fmtAz(d.seconds)}</td>
-              <td>{d.sessions}</td>
+              <td>
+                {d.sessions}
+                {d.lengths.length ? ` (${fmtLengths(d.lengths)})` : ""}
+              </td>
             </tr>
           ))}
         </tbody>

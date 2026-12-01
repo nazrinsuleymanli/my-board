@@ -72,11 +72,12 @@ export type Halal = {
   line: string;
 };
 export type Reflection = { day: string; gratitude: string[]; proud: string; tomorrow_task: string; done: boolean };
-export type Win = Reflection & { finished: string[]; focus_seconds: number; sessions: number };
+export type SessionLength = { minutes: number; count: number };
+export type Win = Reflection & { finished: string[]; focus_seconds: number; sessions: number; session_lengths: SessionLength[] };
 export type FocusStats = {
   day: string;
   totals: { week: number; month: number; all_time: number };
-  days: { day: string; seconds: number; sessions: number; goal_minutes: number | null }[];
+  days: { day: string; seconds: number; sessions: number; lengths: SessionLength[]; goal_minutes: number | null }[];
   labels: { label_id: number | null; name: string; color: string | null; seconds: number }[];
   wins: {
     best_day: { day: string; seconds: number } | null;

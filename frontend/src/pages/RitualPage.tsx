@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApp } from "../App";
 import { api, Halal, todayIso, Win } from "../api";
-import { azDate, fmtAz } from "../az";
+import { azDate, fmtAz, fmtLengths } from "../az";
 import { FocusStats } from "../components/FocusStats";
 import { Particles, Scene } from "../components/Scenes";
 
@@ -208,6 +208,7 @@ export function WinsPage() {
               {w.focus_seconds >= 60 && (
                 <p className="win-focus">
                   ⏱ {fmtAz(w.focus_seconds)} fokus{w.sessions ? ` · ${w.sessions} sessiya` : ""}
+                  {w.session_lengths.length > 0 && <span className="win-lengths">{fmtLengths(w.session_lengths)}</span>}
                 </p>
               )}
               {w.finished.length > 0 && (

@@ -38,6 +38,8 @@ export type Board = {
   hidden_checked: number; // checklist items ticked off on earlier days (not shown)
   lists: List[];
 };
+/** a checklist board as shown on the Today page: open items + the ones ticked off today */
+export type TodayChecklist = { id: number; title: string; open: number; cards: Card[] };
 export type BoardSummary = { id: number; title: string; mode: BoardMode; card_count: number };
 export type Mood = "motivated" | "hardday" | "cozy" | "dreamy";
 export type DayState = { day: string; mood: Mood | null; mood_asked: boolean; video_shown: boolean };
@@ -228,6 +230,7 @@ export const api = {
   renameBoard: (id: number, title: string) => req<Board>("PATCH", `/api/boards/${id}`, { title }),
   setBoardMode: (id: number, mode: BoardMode) => req<Board>("PATCH", `/api/boards/${id}`, { mode }),
   checkCard: (id: number, checked: boolean) => req<Card>("POST", `/api/cards/${id}/check`, { checked }),
+  checklistsToday: () => req<TodayChecklist[]>("GET", "/api/checklists/today"),
   deleteBoard: (id: number) => req<void>("DELETE", `/api/boards/${id}`),
   layout: (boardId: number, lists: { id: number; card_ids: number[] }[]) =>
     req<Board>("PUT", `/api/boards/${boardId}/layout`, { lists }),

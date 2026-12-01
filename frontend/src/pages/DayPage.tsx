@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useApp } from "../App";
-import { addDays, api, Board as BoardT, Card, parseIso, Special, Streak, todayIso } from "../api";
+import { addDays, api, Board as BoardT, Card, parseIso, Special, Streak, TodayChecklist, todayIso } from "../api";
 import { Board } from "../components/Board";
 import { CardModal } from "../components/CardModal";
 import { DayFocusStrip } from "../components/DayFocus";
@@ -131,6 +131,7 @@ export function DayPage() {
 
       <DayFocusStrip day={day} />
       {error && <p className="error">Couldn’t load the board: {error}</p>}
+      {isToday && <TodayChecklists />}
       {board && <Board board={board} onBoardChange={setBoard} onOpenCard={setOpenCard} reload={load} />}
       {board && (
         <button className="fab" onClick={() => setMoment(true)} aria-label="Add a moment" data-testid="moment-btn">
@@ -145,6 +146,47 @@ export function DayPage() {
           onChanged={load}
         />
       )}
+    </div>
+  );
+}
+
+/** #54: checklist boards (e.g. Shopping) above today's board. Ticking here = ticking on the board.
+ * They are not tasks: nothing here goes to To Do / Done or into the stats. */
+function TodayChecklists() {
+  const [lists, setLists] = useState<TodayChecklist[]>([]);
+  const load = useCallback(() => {
+    api.checklistsToday().then(setLists).catch(() => undefined);
+  }, []);
+  useEffect(load, [load]);
+  if (!lists.length) return null;
+  return (
+    <div className="today-checklists">
+      {lists.map((b) => (
+        <section key={b.id} className="today-checklist" data-testid={`today-checklist-${b.title}`}>
+          <header>
+            <Link to={`/boards/${b.id}`}>
+              <strong>☑ {b.title}</strong>
+            </Link>
+            <span className="hint">{b.open ? `${b.open} left` : "all done ✓"}</span>
+          </header>
+          <ul>
+            {b.cards.map((c) => (
+              <li key={c.id} className={c.checked_on ? "checked" : ""}>
+                <button
+                  className={`tick ${c.checked_on ? "on" : ""}`}
+                  role="checkbox"
+                  aria-checked={!!c.checked_on}
+                  aria-label={c.checked_on ? `Untick ${c.title}` : `Tick off ${c.title}`}
+                  onClick={() => api.checkCard(c.id, !c.checked_on).then(load)}
+                >
+                  {c.checked_on ? "✓" : ""}
+                </button>
+                <span>{c.title}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

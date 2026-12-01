@@ -3405,3 +3405,53 @@ a.chip {
     transition: none;
   }
 }
+
+/* ---------- ☑ checklist boards on Today (#54) ---------- */
+.today-checklists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.today-checklist {
+  flex: 1 1 260px;
+  max-width: 380px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+.today-checklist header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.today-checklist header a {
+  color: inherit;
+  text-decoration: none;
+}
+.today-checklist ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.today-checklist li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.today-checklist .tick {
+  position: static;
+  transform: none;
+  flex: none;
+}
+.today-checklist li.checked span {
+  opacity: 0.6;
+  text-decoration: line-through;
+}

@@ -2090,6 +2090,30 @@ a.chip {
   flex: 1;
   min-width: 140px;
 }
+.board-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.board-list li,
+.board-add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.board-list li input,
+.board-add input {
+  flex: 1;
+  min-width: 160px;
+}
+.board-add .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
 .label-list .swatches,
 .label-add .swatches {
   margin-top: 0;

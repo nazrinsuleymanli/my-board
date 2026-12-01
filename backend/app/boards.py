@@ -265,6 +265,24 @@ def create_board(body: BoardIn, db: Session = Depends(get_db)):
     return board_out(b)
 
 
+@router.get("/checklists/today")
+def checklists_today(db: Session = Depends(get_db)):
+    """Today page (#54): every checklist board with what is still open, plus what was ticked off today.
+    Not tasks: they stay on their own board and never touch a day board's To Do / Done or the stats."""
+    today, tz = local_today(db), _tz(db)
+    out = []
+    for b in db.scalars(select(Board).where(Board.kind == "custom", Board.mode == "checklist").order_by(Board.created_at)):
+        cards = [c for l in b.lists for c in visible_cards(b, l, today)]
+        if cards:
+            out.append({
+                "id": b.id,
+                "title": b.title,
+                "open": sum(1 for c in cards if not c.checked_on),
+                "cards": [card_out(c, tz) for c in cards],
+            })
+    return out
+
+
 @router.get("/boards/{board_id}")
 def get_board(board_id: int, db: Session = Depends(get_db)):
     return board_out(_get(db, Board, board_id))

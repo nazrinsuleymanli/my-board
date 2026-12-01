@@ -233,3 +233,24 @@ def test_ticks_only_on_checklists_and_type_can_change(client):
     day = client.get("/api/days/2026-12-01/board").json()
     assert day["mode"] == "normal"
     assert client.patch(f"/api/boards/{day['id']}", json={"mode": "checklist"}).status_code == 400
+
+
+def test_checklists_on_today_open_and_ticked_today_not_tasks(client, monkeypatch):
+    """#54: Today shows each checklist board's open items + today's ticks; nothing lands on the day board."""
+    _at(monkeypatch, "2026-12-01T09:00:00")
+    shop = client.post("/api/boards", json={"title": "Shopping", "mode": "checklist"}).json()
+    lid = shop["lists"][0]["id"]
+    milk = client.post(f"/api/lists/{lid}/cards", json={"title": "Milk"}).json()
+    client.post(f"/api/lists/{lid}/cards", json={"title": "Sticky notes"})
+    client.post("/api/boards", json={"title": "Words", "mode": "collection"})  # not shown on Today
+    empty = client.post("/api/boards", json={"title": "Empty list", "mode": "checklist"}).json()  # nothing to show
+    client.post(f"/api/cards/{milk['id']}/check", json={"checked": True})
+
+    today = client.get("/api/checklists/today").json()
+    assert [(b["title"], b["open"], [c["title"] for c in b["cards"]]) for b in today] == [("Shopping", 1, ["Milk", "Sticky notes"])]
+    assert empty["id"] not in [b["id"] for b in today]
+    day = client.get("/api/days/2026-12-01/board").json()
+    assert sum(len(l["cards"]) for l in day["lists"]) == 0  # not tasks
+
+    _at(monkeypatch, "2026-12-02T07:00:00")
+    assert [c["title"] for c in client.get("/api/checklists/today").json()[0]["cards"]] == ["Sticky notes"]

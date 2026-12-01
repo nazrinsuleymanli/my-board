@@ -101,6 +101,8 @@ def board_out(b: Board) -> dict:
         "title": b.title,
         "kind": b.kind,
         "mode": b.mode or "normal",
+        "flashcards": bool(b.flashcards),
+        "label_id": b.label_id,
         "day": b.day.isoformat() if b.day else None,
         "hidden_checked": sum(len(l.cards) - len(shown[l.id]) for l in b.lists),  # ticked off on earlier days
         "lists": [
@@ -187,6 +189,8 @@ class BoardIn(BaseModel):
 class BoardPatch(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=200)
     mode: Mode | None = None
+    flashcards: bool | None = None  # collection boards only: show it on the Learn page
+    label_id: int | None = None  # the board's own label, e.g. Learning or Research
 
 
 class CheckIn(BaseModel):
@@ -247,7 +251,7 @@ def list_boards(db: Session = Depends(get_db)):
     boards = db.scalars(select(Board).where(Board.kind == "custom").order_by(Board.created_at)).all()
     today = local_today(db)
     return [
-        {"id": b.id, "title": b.title, "mode": b.mode or "normal",
+        {"id": b.id, "title": b.title, "mode": b.mode or "normal", "flashcards": bool(b.flashcards), "label_id": b.label_id,
          "card_count": sum(len(visible_cards(b, l, today)) for l in b.lists)}
         for b in boards
     ]
@@ -276,6 +280,12 @@ def patch_board(board_id: int, body: BoardPatch, db: Session = Depends(get_db)):
         if b.kind == "daily":
             raise HTTPException(400, "Day boards have no type")
         b.mode = body.mode
+    if body.flashcards is not None:
+        if body.flashcards and b.mode != "collection":
+            raise HTTPException(400, "Only Collection boards can be flashcard decks")
+        b.flashcards = body.flashcards
+    if "label_id" in body.model_fields_set:
+        b.label_id = check_label_id(db, body.label_id) if body.label_id is not None else None
     db.commit()
     return board_out(b)
 

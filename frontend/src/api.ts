@@ -34,11 +34,30 @@ export type Board = {
   title: string;
   kind: "daily" | "custom";
   mode: BoardMode;
+  flashcards: boolean; // collection boards: a deck on the Learn page
+  label_id: number | null;
   day: string | null;
   hidden_checked: number; // checklist items ticked off on earlier days (not shown)
   lists: List[];
 };
-export type BoardSummary = { id: number; title: string; mode: BoardMode; card_count: number };
+export type BoardSummary = {
+  id: number;
+  title: string;
+  mode: BoardMode;
+  flashcards: boolean;
+  label_id: number | null;
+  card_count: number;
+};
+export type DeckLabel = { id: number; name: string; color: string };
+export type DeckSummary = { id: number; title: string; label: DeckLabel | null; total: number; this_week: number };
+export type DeckCard = { id: number; front: string; back: string; added_on: string };
+export type Deck = {
+  id: number;
+  title: string;
+  label: DeckLabel | null;
+  total: number;
+  weeks: { week_start: string; count: number; cards: DeckCard[] }[];
+};
 export type Mood = "motivated" | "hardday" | "cozy" | "dreamy";
 export type DayState = { day: string; mood: Mood | null; mood_asked: boolean; video_shown: boolean };
 export type Special = { id: number; day: string; title: string; kind: "event" | "motivation"; color: string };
@@ -227,6 +246,10 @@ export const api = {
   createBoard: (title: string, mode: BoardMode = "normal") => req<Board>("POST", "/api/boards", { title, mode }),
   renameBoard: (id: number, title: string) => req<Board>("PATCH", `/api/boards/${id}`, { title }),
   setBoardMode: (id: number, mode: BoardMode) => req<Board>("PATCH", `/api/boards/${id}`, { mode }),
+  patchBoard: (id: number, patch: { flashcards?: boolean; label_id?: number | null }) =>
+    req<Board>("PATCH", `/api/boards/${id}`, patch),
+  decks: () => req<DeckSummary[]>("GET", "/api/learn/decks"),
+  deck: (id: number) => req<Deck>("GET", `/api/learn/decks/${id}`),
   checkCard: (id: number, checked: boolean) => req<Card>("POST", `/api/cards/${id}/check`, { checked }),
   deleteBoard: (id: number) => req<void>("DELETE", `/api/boards/${id}`),
   layout: (boardId: number, lists: { id: number; card_ids: number[] }[]) =>

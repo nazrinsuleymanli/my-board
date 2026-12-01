@@ -4,6 +4,32 @@ import { api, Board as BoardT, BoardMode, BoardSummary, Card } from "../api";
 import { Board } from "../components/Board";
 import { BOARD_MODES } from "../components/CardFace";
 import { CardModal } from "../components/CardModal";
+import { LabelPicker, useLabels } from "../components/Labels";
+
+/** Collection boards: turn on flashcards (a deck on the Learn page) and give the deck a label. */
+function DeckSettings({ board, onChange }: { board: BoardT; onChange: (b: BoardT) => void }) {
+  const { labels } = useLabels();
+  return (
+    <div className="deck-settings" data-testid="deck-settings">
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={board.flashcards}
+          onChange={(e) => api.patchBoard(board.id, { flashcards: e.target.checked }).then(onChange)}
+        />
+        🃏 Use for flashcards
+      </label>
+      {board.flashcards && (
+        <>
+          <LabelPicker labels={labels} value={board.label_id} onChange={(id) => api.patchBoard(board.id, { label_id: id }).then(onChange)} />
+          <Link className="small-link" to={`/learn/${board.id}`}>
+            Open in Learn →
+          </Link>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** Pick a board type: three chips with a one-line hint. */
 export function ModePicker({ value, onChange }: { value: BoardMode; onChange: (m: BoardMode) => void }) {
@@ -149,6 +175,7 @@ export function BoardPage() {
           {board.hidden_checked > 0 && ` · ${board.hidden_checked} ticked off on earlier days`}
         </p>
       )}
+      {board.mode === "collection" && <DeckSettings board={board} onChange={setBoard} />}
       <Board board={board} onBoardChange={setBoard} onOpenCard={setOpenCard} reload={load} />
       {openCard && (
         <CardModal

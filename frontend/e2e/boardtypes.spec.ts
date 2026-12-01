@@ -27,7 +27,7 @@ test("#43 board types: create a checklist, tick an item off (struck through), sw
 
   // turn it into a collection: no ticks, cards show the day they were added
   await page.getByRole("radio", { name: "📚 Collection" }).click();
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.locator(".card").getByRole("checkbox")).toHaveCount(0); // no ticks on cards
   await expect(page.getByTestId("card-Sticky notes").locator(".added")).toBeVisible();
 
   await page.getByRole("link", { name: "All boards" }).click();

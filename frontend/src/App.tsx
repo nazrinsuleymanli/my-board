@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, NavLink, Route, Routes } from "react-router-do
 import { api, Backgrounds, Mood, Today, todayIso } from "./api";
 import { MoodPicker, MotivationModal } from "./components/Morning";
 import { BoardPage } from "./pages/BoardsPage";
+import { DeckPage, LearnPage } from "./pages/LearnPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { DayPage } from "./pages/DayPage";
 import { MorningPage } from "./pages/MorningPage";
@@ -108,6 +109,9 @@ export default function App() {
             <NavLink to="/calendar" className={({ isActive }) => (isActive || window.location.pathname.startsWith("/week") ? "active" : "")}>
               <span>▦</span>Month
             </NavLink>
+            <NavLink to="/learn">
+              <span>🃏</span>Learn
+            </NavLink>
             <NavLink to="/ritual">
               <span>☾</span>Ritual
             </NavLink>
@@ -125,6 +129,8 @@ export default function App() {
               <Route path="/boards" element={<Navigate to={{ pathname: "/settings", hash: "#boards" }} replace />} />
               <Route path="/boards/:id" element={<BoardPage />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/learn" element={<LearnPage />} />
+              <Route path="/learn/:id" element={<DeckPage />} />
               <Route path="/morning" element={<MorningPage />} />
               <Route path="/ritual" element={<RitualPage />} />
               <Route path="/wins" element={<WinsPage />} />
